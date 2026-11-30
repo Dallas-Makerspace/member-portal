@@ -2,7 +2,7 @@ import { preloadSource, remoteSource, mergeResults, sortResults, normalizeQuery 
 import { registeredTypes, typeInfo } from './search-types.js';
 import { getRecents, addRecent, clearRecents, isNewTip, markTipsSeen } from './search-recents.js';
 import { isSafeUrl } from './search-model.js';
-import { trackOpen, trackResultClick, trackNoResults, trackAskAi } from './search-track.js';
+import { trackOpen, trackResultClick, trackNoResults, trackAskAi, trackSearchUsage } from './search-track.js';
 
 const DEBOUNCE_MS = 120;
 const REMOTE_DEBOUNCE_MS = 250;
@@ -293,7 +293,10 @@ class DmsSearchDialog extends HTMLElement {
             history.pushState({ dmsSearch: true }, '');
             this.pushedState = true;
         }
+        // Showing the last query again is not a new search.
+        this.replaying = true;
         this.setQuery(initial || this.query);
+        this.replaying = false;
         this.input.select();
         this.input.focus();
     }
@@ -303,6 +306,7 @@ class DmsSearchDialog extends HTMLElement {
     }
 
     onClosed() {
+        this.finishUsage(this.usage?.failed ? 'failed' : 'abandoned');
         document.documentElement.style.overflow = '';
         this.cancelPending();
         markTipsSeen([...this.newTips].filter(([, isNew]) => isNew).map(([type]) => type));
@@ -346,13 +350,27 @@ class DmsSearchDialog extends HTMLElement {
             this.setLoading(true);
             this.render();
         }
-        this.timer = setTimeout(() => this.runSearch(), immediate ? 0 : DEBOUNCE_MS);
+        const byUser = !this.replaying;
+        this.timer = setTimeout(() => this.runSearch(byUser), immediate ? 0 : DEBOUNCE_MS);
     }
 
-    async runSearch() {
+    startUsage() {
+        if (this.usage) return;
+        this.usage = { startedAt: performance.now(), failed: false };
+        trackSearchUsage('started');
+    }
+
+    finishUsage(outcome) {
+        if (!this.usage) return;
+        trackSearchUsage(outcome, performance.now() - this.usage.startedAt);
+        this.usage = null;
+    }
+
+    async runSearch(byUser = true) {
         const seq = ++this.seq;
         const q = this.query;
         this.error = false;
+        if (byUser) this.startUsage();
         let local;
         try {
             local = await preloadSource.search(q);
@@ -363,9 +381,11 @@ class DmsSearchDialog extends HTMLElement {
             this.error = true;
             this.setLoading(false);
             this.render();
+            if (this.usage) this.usage.failed = true;
             return;
         }
         if (seq !== this.seq) return;
+        if (this.usage) this.usage.failed = false;
         this.localResults = local;
         this.results = sortResults([...local]);
         this.awaitingRemote = remoteSource.eligible(q);
@@ -384,11 +404,13 @@ class DmsSearchDialog extends HTMLElement {
         this.remoteCtrl = ctrl;
         this.setRemoteLoading(true);
         let remote = [];
+        let remoteFailed = false;
         try {
             remote = await remoteSource.search(q, preloadSource.altTerms(q), ctrl.signal);
         } catch (err) {
             if (err.name === 'AbortError') return;
             console.warn('Class search failed', err);
+            remoteFailed = true;
         } finally {
             if (this.remoteCtrl === ctrl) {
                 this.remoteCtrl = null;
@@ -399,6 +421,7 @@ class DmsSearchDialog extends HTMLElement {
         this.awaitingRemote = false;
         this.results = mergeResults(this.localResults || [], remote);
         this.render(true);
+        if (this.usage) this.usage.failed = remoteFailed;
         this.scheduleNoResults(seq, q);
     }
 
@@ -591,6 +614,7 @@ class DmsSearchDialog extends HTMLElement {
     }
 
     trackClick(el) {
+        this.finishUsage('completed');
         const recent = el.id.startsWith('opt-recent');
         const section = el.closest('.section');
         const r = recent ? null : this.findResult(el.dataset.key);
@@ -621,6 +645,7 @@ class DmsSearchDialog extends HTMLElement {
     }
 
     askAi(e) {
+        this.finishUsage('abandoned');
         trackAskAi({ queryLength: this.query.trim().length, resultCount: this.results?.length || 0 });
         if (e?.type === 'click' && (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1)) return;
         e?.preventDefault();

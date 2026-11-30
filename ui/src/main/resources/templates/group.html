@@ -249,9 +249,13 @@
         const join = btn.dataset.action === 'join';
         if (!join && !confirm('Leave ' + btn.dataset.groupName + '?')) return;
         setButtonLoading(btn, true, join ? 'Joining…' : 'Leaving…');
+        function trackMembership(outcome) {
+            if (typeof window.trackFeature === 'function') window.trackFeature('groups', join ? 'join' : 'leave', outcome);
+        }
         fetch('/groups/' + btn.dataset.groupSlug + '/self', { method: join ? 'PUT' : 'DELETE' })
             .then(function(r) { return r.json().then(function(body) { return { ok: r.ok, body: body }; }); })
             .then(function(res) {
+                trackMembership(res.ok ? 'completed' : 'failed');
                 if (res.ok) {
                     showToastAfterReload(res.body.message);
                     window.location.reload();
@@ -261,6 +265,7 @@
                 }
             })
             .catch(function() {
+                trackMembership('failed');
                 showToast("Couldn't update your membership. Refresh the page and try again.", 'danger');
                 setButtonLoading(btn, false);
             });

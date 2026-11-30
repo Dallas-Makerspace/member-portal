@@ -1,6 +1,7 @@
 /**
  * User Action Tracker
- * Logs external link clicks and button actions to Elasticsearch
+ * Logs external link clicks and button actions to Elasticsearch, plus
+ * feature_usage events (docs/features/feature-usage-logging), which are never sent to PostHog.
  */
 (function() {
     'use strict';
@@ -9,6 +10,76 @@
     // Short links have their own server-side click tracking (short_link_clicks table), so
     // '/go/*' is excluded here to avoid a redundant, less-detailed tracking path.
     const EXCLUDED_PATHS = ['/go/'];
+
+    // feature_usage allow-lists, mirroring FeatureUsageLogger; the server validates again.
+    const FEATURES = ['profile', 'groups', 'committees', 'search', 'interlock_tools', 'interlock_cabinets', 'bambu_printers', 'short_links', 'suggested_events', 'suggested_courses', 'notifications', 'settings'];
+    const FEATURE_ACTIONS = ['view', 'edit_start', 'edit_submit', 'search', 'follow', 'unfollow', 'message', 'print_watch', 'print_unwatch', 'copy', 'create', 'join', 'leave'];
+    const FEATURE_OUTCOMES = ['started', 'completed', 'failed', 'abandoned'];
+
+    // Member-facing pages only; admin, debug and API paths are left out.
+    const PAGE_FEATURES = [
+        [/^\/profile-me$/, 'profile'],
+        [/^\/profile\/@[^/]+$/, 'profile'],
+        [/^\/profile\/@[^/]+\/settings$/, 'settings'],
+        [/^\/profile\/@[^/]+\/notifications$/, 'notifications'],
+        [/^\/committees\/3d-fab\/printers$/, 'bambu_printers'],
+        [/^\/committees(\/[^/]+(\/followers)?)?$/, 'committees'],
+        [/^\/groups(\/[^/]+)?$/, 'groups'],
+        [/^\/search$/, 'search'],
+        [/^\/interlock-tools$/, 'interlock_tools'],
+        [/^\/interlock-cabinets$/, 'interlock_cabinets'],
+        [/^\/short-links(\/\d+)?$/, 'short_links']
+    ];
+
+    function featureForPath(path) {
+        for (var i = 0; i < PAGE_FEATURES.length; i++) {
+            if (PAGE_FEATURES[i][0].test(path)) return PAGE_FEATURES[i][1];
+        }
+        return null;
+    }
+
+    /** Sends a feature_usage event (Elasticsearch only, never PostHog). Invalid values are dropped. */
+    function trackFeature(feature, action, outcome, extra) {
+        if (FEATURES.indexOf(feature) === -1 ||
+            FEATURE_ACTIONS.indexOf(action) === -1 ||
+            FEATURE_OUTCOMES.indexOf(outcome) === -1) {
+            return;
+        }
+        var details = {
+            feature: feature,
+            action: action,
+            outcome: outcome,
+            entry_point: window.location.pathname
+        };
+        if (extra && typeof extra.duration_ms === 'number' && extra.duration_ms >= 0) {
+            details.duration_ms = Math.floor(extra.duration_ms);
+        }
+        track('feature_usage', details);
+    }
+
+    /** Sends 'started' now; finish(outcome) sends the one terminal event with its duration. */
+    function startFeatureFlow(feature, action) {
+        var startedAt = Date.now();
+        var finished = false;
+        trackFeature(feature, action, 'started');
+        return {
+            finish: function(outcome) {
+                if (finished) return;
+                finished = true;
+                trackFeature(feature, action, outcome, { duration_ms: Date.now() - startedAt });
+            }
+        };
+    }
+
+    window.trackFeature = trackFeature;
+    window.startFeatureFlow = startFeatureFlow;
+
+    /** One-shot click events: data-track-feature, data-track-feature-action (default 'view'). */
+    function trackFeatureClick(element) {
+        var feature = element.getAttribute('data-track-feature');
+        var action = element.getAttribute('data-track-feature-action') || 'view';
+        trackFeature(feature, action, 'completed');
+    }
 
     /**
      * Check if current page should be excluded from tracking
@@ -40,8 +111,8 @@
             }).catch(function() {});
         }
 
-        // Bridge to PostHog
-        if (window.posthog && typeof window.posthog.capture === 'function') {
+        // Bridge to PostHog, except feature_usage events, which stay in Elasticsearch.
+        if (actionType !== 'feature_usage' && window.posthog && typeof window.posthog.capture === 'function') {
             window.posthog.capture(actionType, actionDetails || {});
         }
     }
@@ -92,8 +163,13 @@
             return;
         }
 
+        var feature = featureForPath(window.location.pathname);
+        if (feature) {
+            trackFeature(feature, 'view', 'completed');
+        }
+
         document.addEventListener('click', function(event) {
-            var target = event.target.closest('a[target="_blank"], [data-track-action]');
+            var target = event.target.closest('a[target="_blank"], [data-track-action], [data-track-feature]');
             if (!target) return;
 
             if (target.tagName === 'A' && target.getAttribute('target') === '_blank') {
@@ -102,6 +178,10 @@
 
             if (target.hasAttribute('data-track-action')) {
                 trackButtonAction(target);
+            }
+
+            if (target.hasAttribute('data-track-feature')) {
+                trackFeatureClick(target);
             }
         }, { capture: true });
     }

@@ -34,3 +34,10 @@ export function trackNoResults(query) {
 export function trackAskAi({ queryLength, resultCount }) {
     send('search_ask_ai', { queryLength, resultCount });
 }
+
+// feature_usage for one search per dialog open: 'started', then one terminal outcome.
+export function trackSearchUsage(outcome, durationMs) {
+    const fields = { feature: 'search', action: 'search', outcome, entry_point: location.pathname };
+    if (durationMs !== undefined) fields.duration_ms = Math.max(0, Math.round(durationMs));
+    send('feature_usage', fields);
+}

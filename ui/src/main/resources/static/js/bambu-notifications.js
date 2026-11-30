@@ -23,6 +23,10 @@
         btn.classList.toggle('btn-outline-secondary', !armed && btn.dataset.scope === 'PRINTER_AVAILABLE');
     }
 
+    function trackWatch(action, outcome) {
+        if (typeof window.trackFeature === 'function') window.trackFeature('bambu_printers', action, outcome);
+    }
+
     async function arm(btn) {
         var body = {scope: btn.dataset.scope, printerId: Number(btn.dataset.printerId)};
         if (btn.dataset.queueId) body.queueId = Number(btn.dataset.queueId);
@@ -35,12 +39,15 @@
             });
             var result = await response.json().catch(function () { return {}; });
             if (response.ok && result.data && result.data.id) {
+                trackWatch('print_watch', 'completed');
                 setArmed(btn, result.data.id);
                 showToast('Reminder set — we\'ll notify you about this print.', 'success');
             } else {
+                trackWatch('print_watch', 'failed');
                 showToast(result.message || 'Could not set the reminder. Please try again.', 'danger');
             }
         } catch (error) {
+            trackWatch('print_watch', 'failed');
             console.error('Error arming Bambu watch:', error);
             showToast('Could not set the reminder. Please try again.', 'danger');
         } finally {
@@ -56,12 +63,15 @@
             var response = await fetch('/bambu-api/watches/' + encodeURIComponent(watchId), {method: 'DELETE'});
             var result = await response.json().catch(function () { return {}; });
             if (response.ok) {
+                trackWatch('print_unwatch', 'completed');
                 setArmed(btn, null);
                 showToast('Reminder cancelled.', 'success');
             } else {
+                trackWatch('print_unwatch', 'failed');
                 showToast(result.message || 'Could not cancel the reminder. Please try again.', 'danger');
             }
         } catch (error) {
+            trackWatch('print_unwatch', 'failed');
             console.error('Error cancelling Bambu watch:', error);
             showToast('Could not cancel the reminder. Please try again.', 'danger');
         } finally {
