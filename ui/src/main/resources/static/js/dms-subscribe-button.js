@@ -69,6 +69,14 @@
                 // The pointer is still over the button; don't flash "Unfollow" until it leaves and returns.
                 btn.dataset.holdRest = 'true';
                 render(btn, copy, subscribed, false);
+                // Structured feature_usage event (D7): member follows are profile flows,
+                // committee follows are committees flows. Buttons with no identifying arg
+                // (e.g. bambu committee alerts) are left unattributed rather than guessed.
+                if (typeof window.trackFeature === 'function') {
+                    const feature = 'username' in args ? 'profile'
+                        : ('committee' in args ? 'committees' : null);
+                    if (feature) window.trackFeature(feature, subscribed ? 'follow' : 'unfollow', 'completed');
+                }
                 // A one-tap unsubscribe (no dialog asked first) can be undone from the toast.
                 const undo = !subscribed && !copy.unsubscribeConfirm
                     ? {action: {label: 'Undo', onClick: () => { if (!isSubscribed(btn)) change(btn, true, true); }}}

@@ -224,7 +224,7 @@
                 <td>
                     <button type="button" onclick="copyToClipboard('dallas.ms/${safePath}', event); event.stopPropagation();"
                             class="btn btn-sm btn-outline-secondary me-1" title="Copy link"
-                            data-track-action="short-link-copy" data-track-label="${safePath}">
+                            data-track-action="short-link-copy" data-track-feature="short_links" data-track-feature-action="copy" data-track-label="${safePath}">
                         <span class="material-symbols-outlined" style="font-size: 16px;">content_copy</span>
                     </button>
                     <a href="/short-links/${link.id}" onclick="event.stopPropagation();"
@@ -256,7 +256,7 @@
                         <div class="mt-auto d-flex gap-2">
                             <button type="button" onclick="copyToClipboard('dallas.ms/${safePath}', event); event.stopPropagation();"
                                     class="btn btn-sm btn-outline-secondary flex-grow-1"
-                                    data-track-action="short-link-copy" data-track-label="${safePath}">
+                                    data-track-action="short-link-copy" data-track-feature="short_links" data-track-feature-action="copy" data-track-label="${safePath}">
                                 <span class="material-symbols-outlined" style="font-size: 16px; vertical-align: middle;">content_copy</span>
                                 Copy
                             </button>

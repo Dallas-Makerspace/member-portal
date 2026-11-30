@@ -2,7 +2,7 @@ import { preloadSource, remoteSource, mergeResults, sortResults, normalizeQuery 
 import { registeredTypes, typeInfo } from './search-types.js';
 import { getRecents, addRecent, clearRecents, isNewTip, markTipsSeen } from './search-recents.js';
 import { isSafeUrl } from './search-model.js';
-import { trackOpen, trackResultClick, trackNoResults, trackAskAi } from './search-track.js';
+import { trackOpen, trackResultClick, trackNoResults, trackAskAi, trackSearchUsage } from './search-track.js';
 
 const DEBOUNCE_MS = 120;
 const REMOTE_DEBOUNCE_MS = 250;
@@ -353,6 +353,7 @@ class DmsSearchDialog extends HTMLElement {
         const seq = ++this.seq;
         const q = this.query;
         this.error = false;
+        trackSearchUsage('started');
         let local;
         try {
             local = await preloadSource.search(q);
@@ -363,6 +364,7 @@ class DmsSearchDialog extends HTMLElement {
             this.error = true;
             this.setLoading(false);
             this.render();
+            trackSearchUsage('failed');
             return;
         }
         if (seq !== this.seq) return;
@@ -374,6 +376,7 @@ class DmsSearchDialog extends HTMLElement {
         if (this.awaitingRemote) {
             this.remoteTimer = setTimeout(() => this.runRemote(seq, q), REMOTE_DEBOUNCE_MS);
         } else {
+            trackSearchUsage('completed');
             this.scheduleNoResults(seq, q);
         }
     }
@@ -399,6 +402,7 @@ class DmsSearchDialog extends HTMLElement {
         this.awaitingRemote = false;
         this.results = mergeResults(this.localResults || [], remote);
         this.render(true);
+        trackSearchUsage('completed');
         this.scheduleNoResults(seq, q);
     }
 

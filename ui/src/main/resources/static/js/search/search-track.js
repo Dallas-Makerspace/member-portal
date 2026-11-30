@@ -34,3 +34,11 @@ export function trackNoResults(query) {
 export function trackAskAi({ queryLength, resultCount }) {
     send('search_ask_ai', { queryLength, resultCount });
 }
+
+// Structured feature_usage event (D7) for the search flow: 'started' when a
+// debounced query begins, 'completed'/'failed' at its terminal step. ES-only,
+// never bridged to PostHog (D4); the server strips the uri, keeping only
+// allow-listed feature_usage fields.
+export function trackSearchUsage(outcome) {
+    send('feature_usage', { feature: 'search', action: 'search', outcome, entry_point: location.pathname });
+}

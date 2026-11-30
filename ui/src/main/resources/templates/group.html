@@ -50,7 +50,8 @@
                     <div th:if="${selfMembershipAction != ''}" class="mt-3">
                         <button type="button" class="btn btn-sm dms-self-membership-btn"
                                 th:classappend="${selfMembershipAction == 'join'} ? 'btn-primary' : 'btn-outline-danger'"
-                                th:attr="data-action=${selfMembershipAction},data-group-slug=${slug},data-group-name=${name}">
+                                data-track-feature="groups"
+                                th:attr="data-action=${selfMembershipAction},data-group-slug=${slug},data-group-name=${name},data-track-feature-action=${selfMembershipAction}">
                             <span class="material-symbols-outlined align-middle" style="font-size: 1rem;"
                                   th:text="${selfMembershipAction == 'join'} ? 'group_add' : 'logout'"></span>
                             <span th:text="${selfMembershipAction == 'join'} ? 'Join group' : 'Leave group'"></span>
