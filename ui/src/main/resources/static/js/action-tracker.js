@@ -40,8 +40,9 @@
             }).catch(function() {});
         }
 
-        // Bridge to PostHog
-        if (window.posthog && typeof window.posthog.capture === 'function') {
+        // Bridge to PostHog — except feature_usage events, which are ES-only (D4):
+        // they must never leave the portal's own Elasticsearch pipeline.
+        if (actionType !== 'feature_usage' && window.posthog && typeof window.posthog.capture === 'function') {
             window.posthog.capture(actionType, actionDetails || {});
         }
     }
