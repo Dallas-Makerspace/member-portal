@@ -1,8 +1,7 @@
 /**
  * User Action Tracker
  * Logs external link clicks and button actions to Elasticsearch, plus
- * structured feature_usage events (D7) for v1 features - ES-only, never
- * bridged to PostHog (D4).
+ * feature_usage events (docs/features/feature-usage-logging), which are never sent to PostHog.
  */
 (function() {
     'use strict';
@@ -12,35 +11,34 @@
     // '/go/*' is excluded here to avoid a redundant, less-detailed tracking path.
     const EXCLUDED_PATHS = ['/go/'];
 
-    // v1 feature_usage allow-lists (D2/D7), mirroring ActionTrackingHandler.
-    // The server re-validates and rejects anything outside these with 400.
+    // feature_usage allow-lists, mirroring FeatureUsageLogger; the server validates again.
     const FEATURES = ['profile', 'groups', 'committees', 'search', 'interlock_tools', 'interlock_cabinets', 'bambu_printers', 'short_links', 'suggested_events', 'suggested_courses', 'notifications', 'settings'];
-    const FEATURE_ACTIONS = ['view', 'edit_start', 'edit_submit', 'search', 'follow', 'unfollow', 'message', 'print_watch', 'copy', 'create', 'join', 'leave'];
+    const FEATURE_ACTIONS = ['view', 'edit_start', 'edit_submit', 'search', 'follow', 'unfollow', 'message', 'print_watch', 'print_unwatch', 'copy', 'create', 'join', 'leave'];
     const FEATURE_OUTCOMES = ['started', 'completed', 'failed', 'abandoned'];
 
-    // URI path -> v1 feature, mirroring docs/features/feature-usage-logging/queries.md (D5).
-    // Order matters: more specific paths first. Returns null for unmapped pages.
+    // Member-facing pages only; admin, debug and API paths are left out.
+    const PAGE_FEATURES = [
+        [/^\/profile-me$/, 'profile'],
+        [/^\/profile\/@[^/]+$/, 'profile'],
+        [/^\/profile\/@[^/]+\/settings$/, 'settings'],
+        [/^\/profile\/@[^/]+\/notifications$/, 'notifications'],
+        [/^\/committees\/3d-fab\/printers$/, 'bambu_printers'],
+        [/^\/committees(\/[^/]+(\/followers)?)?$/, 'committees'],
+        [/^\/groups(\/[^/]+)?$/, 'groups'],
+        [/^\/search$/, 'search'],
+        [/^\/interlock-tools$/, 'interlock_tools'],
+        [/^\/interlock-cabinets$/, 'interlock_cabinets'],
+        [/^\/short-links(\/\d+)?$/, 'short_links']
+    ];
+
     function featureForPath(path) {
-        if (path === '/profile-me') return 'profile';
-        if (path.indexOf('/profile/') === 0) {
-            if (path.slice(-'/notifications'.length) === '/notifications') return 'notifications';
-            return path.slice(-'/settings'.length) === '/settings' ? 'settings' : 'profile';
+        for (var i = 0; i < PAGE_FEATURES.length; i++) {
+            if (PAGE_FEATURES[i][0].test(path)) return PAGE_FEATURES[i][1];
         }
-        if (path === '/committees/3d-fab/printers' || path.indexOf('/bambu-api/') === 0) return 'bambu_printers';
-        if (path.indexOf('/committees/') === 0) return 'committees';
-        if (path.indexOf('/groups/') === 0) return 'groups';
-        if (path === '/search' || path === '/search-preload') return 'search';
-        if (path === '/interlock-tools' || path.indexOf('/interlock-tools/') === 0) return 'interlock_tools';
-        if (path === '/interlock-cabinets' || path.indexOf('/interlock-cabinets/') === 0) return 'interlock_cabinets';
-        if (path.indexOf('/short-links/') === 0) return 'short_links';
         return null;
     }
 
-    /**
-     * Emit a structured feature_usage event (D7): feature/action/outcome from the
-     * v1 allow-lists, entry_point is the current path. Invalid values are dropped
-     * here; the server validates again. ES-only - never bridged to PostHog (D4).
-     */
+    /** Sends a feature_usage event (Elasticsearch only, never PostHog). Invalid values are dropped. */
     function trackFeature(feature, action, outcome, extra) {
         if (FEATURES.indexOf(feature) === -1 ||
             FEATURE_ACTIONS.indexOf(action) === -1 ||
@@ -59,20 +57,28 @@
         track('feature_usage', details);
     }
 
-    // Expose for page scripts (edit forms, search submit, etc.)
-    window.trackFeature = trackFeature;
+    /** Sends 'started' now; finish(outcome) sends the one terminal event with its duration. */
+    function startFeatureFlow(feature, action) {
+        var startedAt = Date.now();
+        var finished = false;
+        trackFeature(feature, action, 'started');
+        return {
+            finish: function(outcome) {
+                if (finished) return;
+                finished = true;
+                trackFeature(feature, action, outcome, { duration_ms: Date.now() - startedAt });
+            }
+        };
+    }
 
-    /**
-     * Click handler for [data-track-feature] elements. Attributes:
-     * data-track-feature (required, v1 feature name),
-     * data-track-feature-action (default 'view'),
-     * data-track-feature-outcome (default 'started').
-     */
+    window.trackFeature = trackFeature;
+    window.startFeatureFlow = startFeatureFlow;
+
+    /** One-shot click events: data-track-feature, data-track-feature-action (default 'view'). */
     function trackFeatureClick(element) {
         var feature = element.getAttribute('data-track-feature');
         var action = element.getAttribute('data-track-feature-action') || 'view';
-        var outcome = element.getAttribute('data-track-feature-outcome') || 'started';
-        trackFeature(feature, action, outcome);
+        trackFeature(feature, action, 'completed');
     }
 
     /**
@@ -105,8 +111,7 @@
             }).catch(function() {});
         }
 
-        // Bridge to PostHog — except feature_usage events, which are ES-only (D4):
-        // they must never leave the portal's own Elasticsearch pipeline.
+        // Bridge to PostHog, except feature_usage events, which stay in Elasticsearch.
         if (actionType !== 'feature_usage' && window.posthog && typeof window.posthog.capture === 'function') {
             window.posthog.capture(actionType, actionDetails || {});
         }
@@ -158,10 +163,9 @@
             return;
         }
 
-        // Page-view emission (D7): one view/started event per v1 feature page.
         var feature = featureForPath(window.location.pathname);
         if (feature) {
-            trackFeature(feature, 'view', 'started');
+            trackFeature(feature, 'view', 'completed');
         }
 
         document.addEventListener('click', function(event) {

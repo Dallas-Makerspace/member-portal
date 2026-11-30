@@ -25,6 +25,7 @@ import org.dallasmakerspace.server.auth.UserInfoProvider
 import org.dallasmakerspace.server.common.logging.LoggerFactory
 import org.dallasmakerspace.server.plugins.AuthException
 import org.dallasmakerspace.server.routes.AuthenticatedHandler
+import org.dallasmakerspace.server.routes.FeatureUsageLogger
 import org.dallasmakerspace.server.routes.NotificationPreferences
 import org.dallasmakerspace.server.routes.NotificationsInboxHandler
 import org.dallasmakerspace.server.routes.SocialLinks
@@ -40,6 +41,7 @@ constructor(
     private val memberService: MemberService,
     private val memberServiceClient: MemberServiceClient,
     private val notificationPreferences: NotificationPreferences,
+    private val featureUsage: FeatureUsageLogger,
 ) : AuthenticatedHandler(loggerFactory, userInfoProvider) {
   private val log = loggerFactory.create(javaClass)
 
@@ -148,12 +150,21 @@ constructor(
       return
     }
     val params = call.receiveParameters()
-    when (params["form"]) {
-      NotificationPreferences.FORM_NAME ->
-          saveNotificationPreferences(call, requestedUsername, currentUsername, params, wantsJson)
-      SocialLinks.FORM_NAME -> saveSocialLinks(call, requestedUsername, currentUsername, params)
-      null -> saveContactPreference(call, requestedUsername, currentUsername, params, wantsJson)
-      else -> call.respond(HttpStatusCode.BadRequest)
+    val feature = if (params["form"] == SocialLinks.FORM_NAME) "profile" else "settings"
+    var saved = false
+    try {
+      when (params["form"]) {
+        NotificationPreferences.FORM_NAME ->
+            saveNotificationPreferences(call, requestedUsername, currentUsername, params, wantsJson)
+        SocialLinks.FORM_NAME -> saveSocialLinks(call, requestedUsername, currentUsername, params)
+        null -> saveContactPreference(call, requestedUsername, currentUsername, params, wantsJson)
+        else -> call.respond(HttpStatusCode.BadRequest)
+      }
+      saved =
+          (call.response.status()?.value ?: HttpStatusCode.OK.value) <
+              HttpStatusCode.BadRequest.value
+    } finally {
+      featureUsage.log(call, feature, "edit_submit", if (saved) "completed" else "failed")
     }
   }
 

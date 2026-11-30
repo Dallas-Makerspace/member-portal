@@ -22,11 +22,13 @@ import org.elasticsearch.client.RestClientBuilder
 object ElasticsearchClientManager {
   const val RETRY_INTERVAL_MS = 30_000L
   private const val ERROR_THRESHOLD = 10
+  private const val MAX_QUEUED = 10_000
 
   private val retryQueue = ConcurrentLinkedQueue<Map<String, Any?>>()
 
+  /** Drops the entry once [MAX_QUEUED] are waiting, so an outage can't exhaust memory. */
   fun enqueueForRetry(entry: Map<String, Any?>) {
-    retryQueue.offer(entry)
+    if (retryQueue.size < MAX_QUEUED) retryQueue.offer(entry)
   }
 
   @Suppress("TooGenericExceptionCaught")

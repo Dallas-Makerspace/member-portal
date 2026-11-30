@@ -19,6 +19,7 @@ import org.dallasmakerspace.server.remoteaccess.RemoteAccessDisconnectHandler
 import org.dallasmakerspace.server.remoteaccess.RemoteAccessHandler
 import org.dallasmakerspace.server.remoteaccess.RemoteAccessRefreshHandler
 import org.dallasmakerspace.server.routes.ActionTrackingHandler
+import org.dallasmakerspace.server.routes.FeatureUsageLogger
 import org.dallasmakerspace.server.routes.AskAiHandler
 import org.dallasmakerspace.server.routes.BotPageHandler
 import org.dallasmakerspace.server.routes.AvatarHandler
@@ -259,8 +260,10 @@ class RoutesModule {
       userInfoProvider: UserInfoProvider,
       memberService: MemberService,
       memberServiceClient: MemberServiceClient,
+      featureUsage: FeatureUsageLogger,
   ): IRouteHandler =
-      GroupSettingsHandler(loggerFactory, userInfoProvider, memberService, memberServiceClient)
+      GroupSettingsHandler(
+          loggerFactory, userInfoProvider, memberService, memberServiceClient, featureUsage)
 
   @IntoMap
   @Provides
@@ -295,15 +298,22 @@ class RoutesModule {
   @IntoMap
   @Provides
   @StringKey("/profile/@{preferred_username}/settings")
+  @Suppress("LongParameterList")
   fun providesMemberSettingsHandler(
       loggerFactory: LoggerFactory,
       userInfoProvider: UserInfoProvider,
       memberService: MemberService,
       memberServiceClient: MemberServiceClient,
       notificationPreferences: NotificationPreferences,
+      featureUsage: FeatureUsageLogger,
   ): IRouteHandler =
       MemberSettingsHandler(
-          loggerFactory, userInfoProvider, memberService, memberServiceClient, notificationPreferences)
+          loggerFactory,
+          userInfoProvider,
+          memberService,
+          memberServiceClient,
+          notificationPreferences,
+          featureUsage)
 
   @IntoMap
   @Provides
@@ -416,7 +426,8 @@ class RoutesModule {
   @StringKey("/api/track")
   fun providesActionTrackingHandler(
       loggerFactory: LoggerFactory,
-  ): IRouteHandler = ActionTrackingHandler(loggerFactory)
+      featureUsage: FeatureUsageLogger,
+  ): IRouteHandler = ActionTrackingHandler(loggerFactory, featureUsage)
 
   @IntoMap
   @Provides

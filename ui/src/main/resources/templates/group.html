@@ -50,8 +50,7 @@
                     <div th:if="${selfMembershipAction != ''}" class="mt-3">
                         <button type="button" class="btn btn-sm dms-self-membership-btn"
                                 th:classappend="${selfMembershipAction == 'join'} ? 'btn-primary' : 'btn-outline-danger'"
-                                data-track-feature="groups"
-                                th:attr="data-action=${selfMembershipAction},data-group-slug=${slug},data-group-name=${name},data-track-feature-action=${selfMembershipAction}">
+                                th:attr="data-action=${selfMembershipAction},data-group-slug=${slug},data-group-name=${name}">
                             <span class="material-symbols-outlined align-middle" style="font-size: 1rem;"
                                   th:text="${selfMembershipAction == 'join'} ? 'group_add' : 'logout'"></span>
                             <span th:text="${selfMembershipAction == 'join'} ? 'Join group' : 'Leave group'"></span>
@@ -250,9 +249,13 @@
         const join = btn.dataset.action === 'join';
         if (!join && !confirm('Leave ' + btn.dataset.groupName + '?')) return;
         setButtonLoading(btn, true, join ? 'Joining…' : 'Leaving…');
+        function trackMembership(outcome) {
+            if (typeof window.trackFeature === 'function') window.trackFeature('groups', join ? 'join' : 'leave', outcome);
+        }
         fetch('/groups/' + btn.dataset.groupSlug + '/self', { method: join ? 'PUT' : 'DELETE' })
             .then(function(r) { return r.json().then(function(body) { return { ok: r.ok, body: body }; }); })
             .then(function(res) {
+                trackMembership(res.ok ? 'completed' : 'failed');
                 if (res.ok) {
                     showToastAfterReload(res.body.message);
                     window.location.reload();
@@ -262,6 +265,7 @@
                 }
             })
             .catch(function() {
+                trackMembership('failed');
                 showToast("Couldn't update your membership. Refresh the page and try again.", 'danger');
                 setButtonLoading(btn, false);
             });

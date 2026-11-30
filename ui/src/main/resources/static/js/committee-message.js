@@ -19,6 +19,8 @@
     const done = document.getElementById('committeeMessageDone');
     const max = parseInt(modal.dataset.max, 10) || 120;
     let sent = false;
+    let failed = false;
+    let usage = null;
 
     const mode = () => (form.querySelector('input[name="committeeMessageThread"]:checked') || {}).value;
 
@@ -57,6 +59,7 @@
             const result = await response.json().catch(() => ({}));
             if (response.ok) {
                 sent = true;
+                if (usage) usage.finish('completed');
                 form.hidden = true;
                 sendBtn.hidden = true;
                 const data = result.data || {};
@@ -72,16 +75,26 @@
             if (response.status === 429 && result.data && result.data.nextAllowedAt) {
                 message += '. You can send again after ' + formatTime(result.data.nextAllowedAt) + '.';
             }
+            failed = true;
             showError(message);
         } catch (e) {
+            failed = true;
             showError('Could not reach the server. Please try again.');
         }
         sendBtn.disabled = false;
         sendBtn.innerHTML = label;
     });
 
+    modal.addEventListener('shown.bs.modal', () => {
+        if (sent || usage || typeof window.startFeatureFlow !== 'function') return;
+        failed = false;
+        usage = window.startFeatureFlow('committees', 'message');
+    });
+
     // Reload after a send so the quota shown on the next open is current.
     modal.addEventListener('hidden.bs.modal', () => {
+        if (usage && !sent) usage.finish(failed ? 'failed' : 'abandoned');
+        usage = null;
         if (sent) window.location.reload();
     });
 })();

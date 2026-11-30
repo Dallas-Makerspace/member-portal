@@ -103,7 +103,6 @@
                         id="committeeMessageClose">Close</button>
                 <button type="submit" form="committeeMessageForm" class="btn btn-primary"
                         id="committeeMessageSend"
-                        data-track-feature="committees" data-track-feature-action="message"
                         th:if="${msg['talkLinked'] and msg['nextAllowedAt'] == null and msg['followerCount'] > 0}">
                     Send to <span th:text="${msg['followerCount']}"></span>
                     <span th:text="${msg['followerCount'] == 1} ? 'follower' : 'followers'"></span>

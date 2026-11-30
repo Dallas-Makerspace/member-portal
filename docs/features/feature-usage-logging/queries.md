@@ -1,12 +1,41 @@
 # Feature-Usage Queries
 
-Copy-paste Elasticsearch queries against the `member-portal-logs` index.
-All timestamps are UTC; display results in America/Chicago. String fields use
-their `.keyword` subfield for aggregations.
+Elasticsearch queries against the `member-portal-logs` index. Timestamps are
+UTC; display results in America/Chicago. String fields use their `.keyword`
+subfield for aggregations.
 
 ## 1. Features used most
 
-Top features by `feature_usage` event count in the last 30 days:
+```json
+GET member-portal-logs/_search
+{
+  "size": 0,
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "actionType.keyword": "feature_usage" } },
+        { "term": { "outcome.keyword": "completed" } },
+        { "range": { "@timestamp": { "gte": "now-30d/d", "lte": "now/d" } } }
+      ]
+    }
+  },
+  "aggs": {
+    "by_feature": {
+      "terms": { "field": "feature.keyword", "size": 20 },
+      "aggs": {
+        "by_action": { "terms": { "field": "action.keyword", "size": 20 } },
+        "members": { "cardinality": { "field": "member_id_hash.keyword" } }
+      }
+    }
+  }
+}
+```
+
+## 2. Drop-off in flows
+
+Only flows send `started` (see the README), so group by feature and action.
+Drop-off rate = `abandoned / started`; `started` minus all terminal outcomes
+is flows cut short by closing the tab.
 
 ```json
 GET member-portal-logs/_search
@@ -24,19 +53,22 @@ GET member-portal-logs/_search
     "by_feature": {
       "terms": { "field": "feature.keyword", "size": 20 },
       "aggs": {
-        "by_action": { "terms": { "field": "action.keyword", "size": 20 } }
+        "by_action": {
+          "terms": { "field": "action.keyword", "size": 20 },
+          "aggs": {
+            "by_outcome": {
+              "terms": { "field": "outcome.keyword", "size": 10 },
+              "aggs": { "avg_duration_ms": { "avg": { "field": "duration_ms" } } }
+            }
+          }
+        }
       }
     }
   }
 }
 ```
 
-## 2. Drop-off / stuck points
-
-Per feature, how many flows started vs reached a terminal outcome. A large
-`started`-only share means people enter the flow and never finish it. The
-`abandoned` count is computed, not stored: `started - completed - failed`
-for the same `sessionid` + `feature` within the window (D6).
+## 3. Failure rate per action
 
 ```json
 GET member-portal-logs/_search
@@ -46,34 +78,24 @@ GET member-portal-logs/_search
     "bool": {
       "filter": [
         { "term": { "actionType.keyword": "feature_usage" } },
+        { "terms": { "outcome.keyword": ["completed", "failed"] } },
         { "range": { "@timestamp": { "gte": "now-30d/d", "lte": "now/d" } } }
       ]
     }
   },
   "aggs": {
-    "by_feature": {
-      "terms": { "field": "feature.keyword", "size": 20 },
-      "aggs": {
-        "by_outcome": { "terms": { "field": "outcome.keyword", "size": 10 } },
-        "avg_duration_ms": { "avg": { "field": "duration_ms" } }
-      }
+    "by_feature_action": {
+      "multi_terms": { "terms": [{ "field": "feature.keyword" }, { "field": "action.keyword" }], "size": 50 },
+      "aggs": { "by_outcome": { "terms": { "field": "outcome.keyword" } } }
     }
   }
 }
 ```
 
-To list started-without-terminal sessions for one feature (e.g. `profile`
-edit), compare the `sessionid` sets of `started` vs terminal events in the
-window — e.g. with two filtered queries, or a `terms` agg on `sessionid`
-filtered to `outcome: started` minus the same agg filtered to a terminal
-outcome.
+## 4. Error hotspots by page
 
-## 3. Error hotspots by feature
-
-Answered from the existing service request logs (`app:
-member-profile-service`), which already record `uri` + `status` per request
-(D5) — not from new instrumentation. Count 4xx/5xx responses per URI, then
-map URIs to features with the table below.
+From the UI request logs (`app: member-profile-ui`), which record `uri` and
+`status` for every request. Map URIs to features with the table below.
 
 ```json
 GET member-portal-logs/_search
@@ -82,7 +104,8 @@ GET member-portal-logs/_search
   "query": {
     "bool": {
       "filter": [
-        { "term": { "app.keyword": "member-profile-service" } },
+        { "term": { "app.keyword": "member-profile-ui" } },
+        { "exists": { "field": "status" } },
         { "range": { "status": { "gte": 400 } } },
         { "range": { "@timestamp": { "gte": "now-30d/d", "lte": "now/d" } } }
       ]
@@ -91,33 +114,31 @@ GET member-portal-logs/_search
   "aggs": {
     "by_uri": {
       "terms": { "field": "uri.keyword", "size": 50 },
-      "aggs": {
-        "by_status": { "terms": { "field": "status", "size": 10 } }
-      }
+      "aggs": { "by_status": { "terms": { "field": "status", "size": 10 } } }
     }
   }
 }
 ```
 
-### URI → feature mapping
+### URI → feature mapping (UI paths)
 
-| URI prefix | Feature |
+| URI | Feature |
 | --- | --- |
-| `/profile/*`, `/profile-me` | `profile` |
-| `/profile/*/settings` | `settings` |
-| `/groups/*` | `groups` |
-| `/committees/*` (except 3d-fab printers) | `committees` |
+| `/profile-me`, `/profile/@*` | `profile` |
+| `/profile/@*/settings` | `settings` |
+| `/profile/@*/notifications` | `notifications` |
+| `/groups`, `/groups/*` | `groups` |
+| `/committees`, `/committees/*` (except 3d-fab printers) | `committees` |
 | `/committees/3d-fab/printers`, `/bambu-api/*` | `bambu_printers` |
 | `/search`, `/search-preload` | `search` |
 | `/interlock-tools`, `/interlock-cabinets` | `interlock_tools` / `interlock_cabinets` |
-| `/short-links/*`, `/go/*` | `short_links` |
-| `/api/suggested-events`, `/api/suggested-courses` | `suggested_events` / `suggested_courses` |
-| `/api/attention`, notification pages | `notifications` |
+| `/short-links`, `/short-links/*` | `short_links` |
+| `/backend-api/subscriptions/*` | follows (`profile` / `committees`) |
 
-## Sample events (PII check)
+## Sample events
 
-Newest `feature_usage` events, to verify by inspection that no raw username,
-IP, or userAgent is present (D3):
+Newest `feature_usage` events, to check by eye that no raw identity is
+present:
 
 ```json
 GET member-portal-logs/_search
@@ -125,9 +146,10 @@ GET member-portal-logs/_search
   "size": 10,
   "sort": [{ "@timestamp": { "order": "desc" } }],
   "query": { "term": { "actionType.keyword": "feature_usage" } },
-  "_source": ["@timestamp", "actionType", "feature", "action", "outcome", "duration_ms", "entry_point", "sessionid", "member_id_hash", "app", "host"]
+  "_source": ["@timestamp", "feature", "action", "outcome", "duration_ms", "entry_point", "session_hash", "member_id_hash", "app", "host"]
 }
 ```
 
-Expected: `member_id_hash` is a 64-char lowercase hex string, `sessionid` is
-opaque, and the fields `userid`, `ip`, and `userAgent` are absent.
+Expected: both hashes are 64-char lowercase hex, `entry_point` is a route
+template or `other`, and `userid`, `sessionid`, `ip` and `userAgent` are
+absent.

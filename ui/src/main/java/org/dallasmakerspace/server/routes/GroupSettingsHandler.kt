@@ -34,6 +34,7 @@ constructor(
     userInfoProvider: UserInfoProvider,
     private val memberService: MemberService,
     private val memberServiceClient: MemberServiceClient,
+    private val featureUsage: FeatureUsageLogger,
 ) : AuthenticatedHandler(loggerFactory, userInfoProvider) {
 
   companion object {
@@ -88,7 +89,13 @@ constructor(
             key to (if (params[key] != null) "true" else "false")
           }
 
-      memberService.updateGroupSettings(groupSlug, actorUsername, updates, session.sessionId)
+      var saved = false
+      try {
+        memberService.updateGroupSettings(groupSlug, actorUsername, updates, session.sessionId)
+        saved = true
+      } finally {
+        featureUsage.log(call, "groups", "edit_submit", if (saved) "completed" else "failed")
+      }
 
       call.sessions.set(session.copy(isGroupSettingsUpdateSuccess = true))
       call.respondRedirect("/groups/$groupSlug/settings", permanent = false)

@@ -43,6 +43,8 @@ suspend fun logToElasticsearch(call: PipelineCall, client: ElasticsearchAsyncCli
       request.uri.startsWith("/static") ||
       request.uri.startsWith("/favicon.ico") ||
       request.uri == "/readyz" ||
+      // Tracked events are indexed by ActionTrackingHandler; a request log would add identity.
+      request.uri == "/api/track" ||
       request.uri == "/healthz" ||
       request.uri == "/sw.js" ||
       request.uri == "/manifest.json" ||

@@ -1,85 +1,99 @@
 # Feature-Usage Logging
 
-Structured, privacy-preserving logging of which member-portal features people
-use, where they get stuck, and where errors cluster — so product decisions can
-be grounded in real usage instead of anecdotes.
+Structured logging of which member-portal features people use, where they
+drop off, and where errors cluster, so product decisions can rest on real
+usage.
 
 ## Pipeline
 
 ```
-browser action-tracker.js --POST /api/track--> ActionTrackingHandler
+browser (action-tracker.js, search, page scripts) --POST /api/track--> ActionTrackingHandler
+UI handlers (settings, social links, group settings saves) ------------> FeatureUsageLogger
     --> Elasticsearch index `member-portal-logs`
 ```
 
-No new endpoint, index, vendor, or service-side emitter for UI flows (D1).
-The service already logs every API request (method, uri, status) to the same
-index from `service/src/main/kotlin/org/dallasmakerspace/plugins/Elasticsearch.kt`;
-error hotspots are answered from those logs, not new instrumentation (D5).
+`FeatureUsageLogger` (UI module) validates, shapes and indexes every event,
+whether it comes from the browser or from a server-side save.
 
 ## Event schema
 
-`POST /api/track` with `actionType: "feature_usage"`. The server validates
-the payload against an allow-list
-(`ActionTrackingHandler.validateFeatureUsage`) and rejects anything outside
-it with 400.
+`POST /api/track` with `actionType: "feature_usage"`. The member must be
+signed in (401 otherwise). Payloads outside the allow-list get 400, and a
+session sending more than 60 events a minute gets 429.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `actionType` | string | Always `"feature_usage"` for this event type. |
-| `feature` | string | v1 feature name (see below). |
-| `action` | string | What happened in the flow (see below). |
+| `actionType` | string | Always `"feature_usage"`. |
+| `feature` | string | Feature name (see below). |
+| `action` | string | What happened (see below). |
 | `outcome` | string | `started` \| `completed` \| `failed` \| `abandoned`. |
-| `duration_ms` | int, optional | Milliseconds, when measurable; must be >= 0. |
-| `entry_point` | string, optional | URI path only (`/search`); query and fragment are stripped server-side; absolute URLs are rejected. |
-| `@timestamp` | string | Server time, UTC (ISO-8601). Display in America/Chicago. |
+| `duration_ms` | long, optional | Time from `started` to the terminal event, for flows. 0 to 24h. |
+| `entry_point` | string, optional | Route template of the page, e.g. `/profile/@{preferred_username}`; `other` for unknown paths. Never the raw path. |
+| `@timestamp` | string | Server time, UTC. Display in America/Chicago. |
 | `app` | string | Always `"member-profile-ui"`. |
 | `host` | string | Request host. |
-| `sessionid` | string | Opaque session id from the server session (`NO_SESSION` when absent). |
-| `member_id_hash` | string | SHA-256 of the session userId, computed server-side. The raw username is never logged. |
+| `session_hash` | string | Keyed hash of the session id. |
+| `member_id_hash` | string | Keyed hash of the member's username. |
 
-### v1 features (D2/D7)
+### Features
 
 `profile`, `groups`, `committees`, `search`, `interlock_tools`,
 `interlock_cabinets`, `bambu_printers`, `short_links`, `suggested_events`,
 `suggested_courses`, `notifications`, `settings`.
 
-### Actions (D2)
+### Actions
 
 `view`, `edit_start`, `edit_submit`, `search`, `follow`, `unfollow`,
-`message`, `print_watch`, `copy`, `create`, `join`, `leave`.
+`message`, `print_watch`, `print_unwatch`, `copy`, `create`, `join`, `leave`.
 
-## What is logged — and what is never logged (D3)
+## What emits what
 
-Logged: the allow-listed fields above, plus the server-added `@timestamp`,
-`app`, `host`, `sessionid`, `member_id_hash`.
+One-shot events carry only a final outcome (`completed` or `failed`):
 
-Never logged in `feature_usage` events: raw userId/username, IP address,
-userAgent, link text, URLs containing identifiers, message content, or any
-other client-supplied field. The server copies only allow-listed keys, so a
-client that sends `userid`, `ip`, `userAgent`, or `sessionid` has those keys
-dropped. Identity comes only from the server session, hashed.
+| Event | Source |
+| --- | --- |
+| `<feature>` / `view` / `completed` | Page load of a member-facing feature page (`action-tracker.js`, `PAGE_FEATURES`). |
+| `short_links` / `copy` | Copy buttons (`data-track-feature`). |
+| `profile` or `committees` / `follow`, `unfollow` | Subscribe button, after the server answers. |
+| `groups` / `join`, `leave` | Group page, after the server answers (a cancelled confirm sends nothing). |
+| `bambu_printers` / `print_watch`, `print_unwatch` | Printer reminders, after the server answers. |
+| `settings` / `edit_submit` | Server side, on every settings save (autosave and no-JS forms). |
+| `profile` / `edit_submit` | Server side, on a social links save. |
+| `groups` / `edit_submit` | Server side, on a group settings save. |
 
-`feature_usage` events are ES-only: they are NOT bridged to PostHog
-(`action-tracker.js` skips the `window.posthog.capture` bridge for this event
-type, D4). Existing button/external-link bridging is unchanged.
+Flows send `started`, then exactly one terminal outcome with `duration_ms`:
 
-## Drop-off / abandon (D6)
+| Flow | started | completed | failed | abandoned |
+| --- | --- | --- | --- | --- |
+| `search` / `search` | First typed query after the dialog opens (showing the last query again doesn't count) | A result is opened | Dialog closed while the latest search errored (local or class search) | Dialog closed without opening a result, or handed off to Ask AI |
+| `committees` / `message` | Message dialog opened | Message sent | Dialog closed after a failed send | Dialog closed without sending |
 
-Flows emit `started` on entry and `completed`/`failed` on the terminal step.
-`abandoned` is not a separate emitted event: a flow counts as abandoned when
-a `started` event has no terminal event for the same `sessionid` + `feature`
-within the query window. See `queries.md` — no sessionization infrastructure
-is built for this.
+A `started` with no terminal event means the tab was closed mid-flow.
 
-## Out of scope (D7)
+## Privacy
 
-Admin/report/webhook/scanner/cameras/displays/ask-ai routes;
-Discourse/Discord link flows (existing generic button tracking only);
-short-link `/go/*` clicks (already tracked server-side in the
-`short_link_clicks` table).
+The event body holds no raw username, session id, IP, userAgent, path
+identifiers, query text or message content. The server copies only
+allow-listed keys and replaces `entry_point` with its route template.
+Generic (non-`feature_usage`) events can't set the `feature_usage` field names.
 
-## Verifying (no PII)
+The hashes are HMAC-SHA256 keyed from the session signing key
+(`SESSION_SIGN_KEY`), so they can't be reversed by hashing a list of
+usernames. Rotating that key changes every hash from then on.
 
-Sample indexed events and confirm no raw username, IP, or userAgent appears;
-see the "sample events" query in `queries.md`. Test data uses fake usernames
-only, per the repo test-data rule.
+This is pseudonymous, not anonymous. The same index holds request logs of
+page loads with the raw `userid`, so someone with index access can match
+events to people by timing. `/api/track` itself is no longer request-logged.
+Treat the index as personal data.
+
+`feature_usage` events are never sent to PostHog.
+
+## Out of scope
+
+Admin, report, debug, webhook, scanner, camera, display and Ask AI pages;
+Discourse/Discord link flows; short-link `/go/*` clicks (tracked server side
+in the `short_link_clicks` table).
+
+## Verifying
+
+See the "sample events" query in `queries.md`.

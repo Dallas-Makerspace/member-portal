@@ -58,7 +58,6 @@
      anyone else's busy printer gets "notify when free". Never both. -->
 <th:block th:fragment="watch(p)">
     <button th:if="${p.isOwnCurrentJob}" type="button" class="btn btn-sm bambu-watch-btn"
-            data-track-feature="bambu_printers" data-track-feature-action="print_watch"
             th:classappend="${p.currentJobWatchId != null} ? 'btn-outline-primary' : 'btn-primary'"
             th:attr="data-scope='OWN_JOB',data-printer-id=${p.id},data-queue-id=${p.currentQueueId},data-watch-id=${p.currentJobWatchId}">
         <span class="material-symbols-outlined"
@@ -67,7 +66,6 @@
               th:text="${p.currentJobWatchId != null} ? 'Watching · Cancel' : 'Notify me when this print finishes'"></span>
     </button>
     <button th:if="${p.isPrinting and p.notificationsEnabled and !p.isOwnCurrentJob}" type="button"
-            data-track-feature="bambu_printers" data-track-feature-action="print_watch"
             class="btn btn-sm bambu-watch-btn"
             th:classappend="${p.availableWatchId != null} ? 'btn-outline-primary' : 'btn-outline-secondary'"
             th:attr="data-scope='PRINTER_AVAILABLE',data-printer-id=${p.id},data-watch-id=${p.availableWatchId},data-idle-label='Notify me',title='Get notified when ' + ${p.name} + ' is free'">
@@ -77,7 +75,6 @@
               th:text="${p.availableWatchId != null} ? 'Watching · Cancel' : 'Notify me'"></span>
     </button>
     <button th:if="${p.isOwnNextJob}" type="button" class="btn btn-sm bambu-watch-btn"
-            data-track-feature="bambu_printers" data-track-feature-action="print_watch"
             th:classappend="${p.nextJobWatchId != null} ? 'btn-outline-primary' : 'btn-primary'"
             th:attr="data-scope='OWN_JOB',data-printer-id=${p.id},data-queue-id=${p.nextQueueId},data-watch-id=${p.nextJobWatchId}">
         <span class="material-symbols-outlined"
