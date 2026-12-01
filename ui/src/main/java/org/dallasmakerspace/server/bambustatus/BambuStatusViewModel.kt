@@ -22,6 +22,8 @@ private val NEEDS_ATTENTION_STATES = setOf("FAILED")
 private val CAMERA_ASPECT_BY_MODEL =
     mapOf("x1c" to "1168 / 720", "a1 mini" to "1680 / 1080", "h2d" to "1680 / 1080", "p2s" to "1920 / 1080")
 private const val DEFAULT_CAMERA_ASPECT = "16 / 9"
+// It lands in a style attribute, so accept only a plain base64 JPEG data URI.
+private val CAMERA_PLACEHOLDER = Regex("^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$")
 
 private val CHICAGO_ZONE = ZoneId.of("America/Chicago")
 private val ETA_SAME_DAY_FORMATTER = DateTimeFormatter.ofPattern("h:mm a")
@@ -192,6 +194,7 @@ fun buildPrinterViewModel(
       "model" to model,
       "modelIconUrl" to modelIconUrl,
       "cameraAspect" to (model?.lowercase()?.let { CAMERA_ASPECT_BY_MODEL[it] } ?: DEFAULT_CAMERA_ASPECT),
+      "cameraPlaceholder" to (printer["cameraPlaceholder"] as? String)?.takeIf { CAMERA_PLACEHOLDER.matches(it) },
       "state" to state,
       "stateLabel" to stateLabel,
       "badgeClass" to badgeClass,

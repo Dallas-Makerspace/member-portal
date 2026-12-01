@@ -63,6 +63,8 @@ data class BambuPrinterDetailDTO(
     val previousPrintedByUsername: String?,
     // Whoever queued the next (pending) job, so the UI can offer its owner a watch on it.
     val nextPrintedByUsername: String? = null,
+    // Tiny JPEG data URI of the last snapshot served, shown blurred while the real one loads.
+    val cameraPlaceholder: String? = null,
 )
 
 /**
@@ -83,6 +85,7 @@ class BambuddyStatusService
 constructor(
     private val bambuddyApiClient: IBambuddyApiClient,
     loggerFactory: LoggerFactory,
+    private val cameraPlaceholders: BambuCameraPlaceholders = BambuCameraPlaceholders(),
 ) {
   private val log = loggerFactory.create(javaClass)
 
@@ -225,12 +228,13 @@ constructor(
           printedByUsername = current?.createdByUsername,
           previousPrintedByUsername = previous?.createdByUsername,
           nextPrintedByUsername = next?.createdByUsername,
+          cameraPlaceholder = cameraPlaceholders.get(printer.id),
       )
     }
   }
 
   suspend fun getCameraSnapshot(printerId: Int): Pair<ByteArray, String>? =
-      bambuddyApiClient.getCameraSnapshot(printerId)
+      bambuddyApiClient.getCameraSnapshot(printerId)?.also { cameraPlaceholders.offer(printerId, it.first) }
 
   suspend fun streamCamera(
       printerId: Int,

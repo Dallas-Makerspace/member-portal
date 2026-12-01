@@ -298,4 +298,15 @@ class BambuStatusViewModelTest {
 
     assertEquals(listOf("free", "done", "short", "long", "failed", "off"), sorted.map { it["name"] })
   }
+
+  @Test
+  fun `camera placeholder passes through only as a base64 JPEG data URI`() {
+    fun placeholderOf(value: String?) =
+        buildPrinterViewModel(mapOf("id" to 1, "state" to "IDLE", "cameraPlaceholder" to value))["cameraPlaceholder"]
+
+    assertEquals("data:image/jpeg;base64,/9j/4AAQ+Sk=", placeholderOf("data:image/jpeg;base64,/9j/4AAQ+Sk="))
+    assertEquals(null, placeholderOf(null))
+    assertEquals(null, placeholderOf("data:image/jpeg;base64,abc); background: red"))
+    assertEquals(null, placeholderOf("https://example.test/x.jpg"))
+  }
 }

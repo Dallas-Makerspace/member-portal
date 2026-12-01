@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;800;900&display=swap">
     <link rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,1,0"/>
-    <link rel="stylesheet" href="/static/styles/bambu-printers.css?v=15"/>
+    <link rel="stylesheet" href="/static/styles/bambu-printers.css?v=16"/>
 </th:block>
 
 
@@ -42,6 +42,8 @@
 <button th:fragment="camera(p)" type="button" class="pr-cam camera-btn"
         th:style="'--cam-ar: ' + ${p.cameraAspect}"
         th:attr="data-printer-id=${p.id},data-printer-name=${p.name},aria-label='Open camera for ' + ${p.name}">
+    <span th:if="${p.cameraPlaceholder != null}" class="pr-cam-blur" aria-hidden="true"
+          th:style="'background-image: url(' + ${p.cameraPlaceholder} + ')'"></span>
     <img th:attr="src='/bambu-api/printers/' + ${p.id} + '/camera',data-printer-id=${p.id}" alt=""
          class="printer-thumb"
          onload="this.closest('.pr-cam').classList.add('pr-cam-loaded')"
