@@ -24,6 +24,15 @@
         ],
         "createdAt": "2026-11-27T13:48:56.460Z",
         "reason": "Thymeleaf th:attr sets the camera src at render; modal img src is set by JS"
+      },
+      {
+        "rule": "buried-raster",
+        "value": "*",
+        "files": [
+          "ui/src/main/resources/templates/fragments/bambu-printers-shared.html"
+        ],
+        "createdAt": "2026-12-01T00:53:19.035Z",
+        "reason": "camera thumbnail starts at opacity 0 and fades in on load over the blurred placeholder"
       }
     ]
   }
