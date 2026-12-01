@@ -63,7 +63,7 @@
 /* Blurred copy of the last snapshot until the real one loads, then the real one fades in over it. */
 .pr-cam-blur {
     position: absolute; inset: 0; background-size: cover; background-position: center;
-    filter: blur(10px); transform: scale(1.15);
+    filter: blur(6px); transform: scale(1.1);
 }
 .pr-cam .printer-thumb { position: relative; opacity: 0; transition: opacity .3s ease-out; }
 .pr-cam-loaded .printer-thumb { opacity: 1; }
