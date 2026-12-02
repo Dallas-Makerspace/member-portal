@@ -28,6 +28,11 @@ class DMSHttpClient @Inject constructor(loggerFactory: LoggerFactory) {
   companion object {
     const val DEFAULT_TIMEOUT_MS: Long = 120_000 // 120 seconds for long-running reports
     const val SHORT_TIMEOUT_MS: Long = 2_500 // 2.5 seconds for non-essential calls
+
+    private val jsonMapper = jacksonObjectMapper()
+
+    /** A JSON object as a Map or an array as a List; body<Any>() would return the response itself. */
+    internal fun parseJson(text: String): Any = jsonMapper.readValue(text, Any::class.java)
   }
 
   // One long-lived client for the lifetime of the app, reused across every request. This used to
@@ -109,7 +114,7 @@ class DMSHttpClient @Inject constructor(loggerFactory: LoggerFactory) {
           headers { appendAll(customHeaders) }
           timeout { requestTimeoutMillis = timeoutMs }
         }
-    if (resp.status.isSuccess()) return resp.body<Any>()
+    if (resp.status.isSuccess()) return parseJson(resp.body<String>())
     val body = resp.body<String>()
     log.error("getJson: HTTP request failed: $body")
     throw HttpException("Status: ${resp.status}, Response: $body", resp.status.value)
