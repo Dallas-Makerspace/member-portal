@@ -145,24 +145,6 @@ window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
     installPromptShownAt = Date.now();
-
-    if (typeof track === 'function') {
-        track('pwa_install_prompt_shown', {
-            source: 'browser_native',
-            ...getPWAContext()
-        });
-    }
-
-    // Track user's choice (accept or dismiss)
-    e.userChoice.then((choiceResult) => {
-        if (typeof track === 'function') {
-            track('pwa_install_prompt_result', {
-                outcome: choiceResult.outcome, // 'accepted' or 'dismissed'
-                source: 'browser_native',
-                ...getPWAContext()
-            });
-        }
-    });
 });
 
 window.addEventListener('appinstalled', () => {
