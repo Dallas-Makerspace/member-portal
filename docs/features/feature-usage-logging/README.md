@@ -28,10 +28,11 @@ session sending more than 60 events a minute gets 429.
 | `action` | string | What happened (see below). |
 | `outcome` | string | `started` \| `completed` \| `failed` \| `abandoned`. |
 | `duration_ms` | long, optional | Time from `started` to the terminal event, for flows. 0 to 24h. |
+| `reason` | string, optional | Why a `failed` event failed: `http_<status>` (the server's answer) or `network` (no answer). Only sent by the printer reminder buttons so far. |
 | `entry_point` | string, optional | Route template of the page, e.g. `/profile/@{preferred_username}`; `other` for unknown paths. Never the raw path. |
 | `@timestamp` | string | Server time, UTC. Display in America/Chicago. |
 | `app` | string | Always `"member-profile-ui"`. |
-| `host` | string | Request host. |
+| `host` | string | Request host. Local dev runs write to the same index with `localhost`; filter them out. |
 | `session_hash` | string | Keyed hash of the session id. |
 | `member_id_hash` | string | Keyed hash of the member's username. |
 
@@ -81,10 +82,12 @@ The hashes are HMAC-SHA256 keyed from the session signing key
 (`SESSION_SIGN_KEY`), so they can't be reversed by hashing a list of
 usernames. Rotating that key changes every hash from then on.
 
-This is pseudonymous, not anonymous. The same index holds request logs of
-page loads with the raw `userid`, so someone with index access can match
-events to people by timing. `/api/track` itself is no longer request-logged.
-Treat the index as personal data.
+This is pseudonymous, not anonymous. The UI's request lines in the `logs`
+index include the raw username and IP, so someone with index access can match
+events to people by timing. The request-log documents in `member-portal-logs`
+carry only placeholder `userid` and `sessionid` values (`NO_USER`,
+`NO_SESSION`), so they can't give per-member counts. `/api/track` itself is no
+longer request-logged. Treat both indexes as personal data.
 
 `feature_usage` events are never sent to PostHog.
 

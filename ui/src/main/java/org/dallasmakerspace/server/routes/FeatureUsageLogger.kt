@@ -110,6 +110,9 @@ internal constructor(signKey: ByteArray, loggerFactory: LoggerFactory) {
     private const val MILLIS_PER_MINUTE = 60_000L
     const val OTHER_ENTRY_POINT = "other"
 
+    /** Why a flow failed: the HTTP status the server answered with, or no answer at all. */
+    private val FAILURE_REASON = Regex("http_[1-5][0-9][0-9]|network")
+
     val FEATURES =
         setOf(
             "profile",
@@ -153,6 +156,7 @@ internal constructor(signKey: ByteArray, loggerFactory: LoggerFactory) {
             "outcome",
             "entry_point",
             "duration_ms",
+            "reason",
             "member_id_hash",
             "session_hash",
         )
@@ -166,6 +170,7 @@ internal constructor(signKey: ByteArray, loggerFactory: LoggerFactory) {
       val outcome = payload["outcome"] as? String
       val durationMs = payload["duration_ms"]
       val entryPoint = payload["entry_point"]
+      val reason = payload["reason"]
       val valid =
           feature in FEATURES &&
               action in ACTIONS &&
@@ -180,6 +185,7 @@ internal constructor(signKey: ByteArray, loggerFactory: LoggerFactory) {
         put("outcome", outcome)
         if (durationMs is Number) put("duration_ms", durationMs.toLong())
         if (entryPoint is String) put("entry_point", routeTemplate(entryPoint))
+        if (reason is String && FAILURE_REASON.matches(reason)) put("reason", reason)
       }
     }
 

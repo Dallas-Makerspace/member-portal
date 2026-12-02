@@ -23,8 +23,10 @@
         btn.classList.toggle('btn-outline-secondary', !armed && btn.dataset.scope === 'PRINTER_AVAILABLE');
     }
 
-    function trackWatch(action, outcome) {
-        if (typeof window.trackFeature === 'function') window.trackFeature('bambu_printers', action, outcome);
+    function trackWatch(action, outcome, reason) {
+        if (typeof window.trackFeature === 'function') {
+            window.trackFeature('bambu_printers', action, outcome, {reason: reason});
+        }
     }
 
     async function arm(btn) {
@@ -43,11 +45,11 @@
                 setArmed(btn, result.data.id);
                 showToast('Reminder set — we\'ll notify you about this print.', 'success');
             } else {
-                trackWatch('print_watch', 'failed');
+                trackWatch('print_watch', 'failed', 'http_' + response.status);
                 showToast(result.message || 'Could not set the reminder. Please try again.', 'danger');
             }
         } catch (error) {
-            trackWatch('print_watch', 'failed');
+            trackWatch('print_watch', 'failed', 'network');
             console.error('Error arming Bambu watch:', error);
             showToast('Could not set the reminder. Please try again.', 'danger');
         } finally {
@@ -67,11 +69,11 @@
                 setArmed(btn, null);
                 showToast('Reminder cancelled.', 'success');
             } else {
-                trackWatch('print_unwatch', 'failed');
+                trackWatch('print_unwatch', 'failed', 'http_' + response.status);
                 showToast(result.message || 'Could not cancel the reminder. Please try again.', 'danger');
             }
         } catch (error) {
-            trackWatch('print_unwatch', 'failed');
+            trackWatch('print_unwatch', 'failed', 'network');
             console.error('Error cancelling Bambu watch:', error);
             showToast('Could not cancel the reminder. Please try again.', 'danger');
         } finally {

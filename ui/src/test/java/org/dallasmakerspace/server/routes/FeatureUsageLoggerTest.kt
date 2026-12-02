@@ -36,6 +36,16 @@ class FeatureUsageLoggerTest {
   }
 
   @Test
+  fun `validate keeps a failure reason that is a status or network, and drops anything else`() {
+    assertEquals(
+        base + ("reason" to "http_409"), FeatureUsageLogger.validate(base + ("reason" to "http_409")))
+    assertEquals(
+        base + ("reason" to "network"), FeatureUsageLogger.validate(base + ("reason" to "network")))
+    assertEquals(base, FeatureUsageLogger.validate(base + ("reason" to "jdoe@example.test")))
+    assertEquals(base, FeatureUsageLogger.validate(base + ("reason" to "http_999")))
+  }
+
+  @Test
   fun `validate rejects invalid payloads`() {
     assertNull(FeatureUsageLogger.validate(base + ("feature" to "admin")))
     assertNull(FeatureUsageLogger.validate(base + ("action" to "teleport")))

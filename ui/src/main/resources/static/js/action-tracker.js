@@ -54,6 +54,9 @@
         if (extra && typeof extra.duration_ms === 'number' && extra.duration_ms >= 0) {
             details.duration_ms = Math.floor(extra.duration_ms);
         }
+        if (extra && /^(http_[1-5]\d\d|network)$/.test(extra.reason)) {
+            details.reason = extra.reason;
+        }
         track('feature_usage', details);
     }
 

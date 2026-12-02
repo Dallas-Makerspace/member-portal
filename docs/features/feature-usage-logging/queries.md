@@ -4,6 +4,10 @@ Elasticsearch queries against the `member-portal-logs` index. Timestamps are
 UTC; display results in America/Chicago. String fields use their `.keyword`
 subfield for aggregations.
 
+Every `feature_usage` query filters on `host` = `members.dallasmakerspace.org`
+so events from local dev runs (`host` = `localhost`) are left out. Keep that
+filter when you adapt them.
+
 ## 1. Features used most
 
 ```json
@@ -14,6 +18,7 @@ GET member-portal-logs/_search
     "bool": {
       "filter": [
         { "term": { "actionType.keyword": "feature_usage" } },
+        { "term": { "host.keyword": "members.dallasmakerspace.org" } },
         { "term": { "outcome.keyword": "completed" } },
         { "range": { "@timestamp": { "gte": "now-30d/d", "lte": "now/d" } } }
       ]
@@ -45,6 +50,7 @@ GET member-portal-logs/_search
     "bool": {
       "filter": [
         { "term": { "actionType.keyword": "feature_usage" } },
+        { "term": { "host.keyword": "members.dallasmakerspace.org" } },
         { "range": { "@timestamp": { "gte": "now-30d/d", "lte": "now/d" } } }
       ]
     }
@@ -78,6 +84,7 @@ GET member-portal-logs/_search
     "bool": {
       "filter": [
         { "term": { "actionType.keyword": "feature_usage" } },
+        { "term": { "host.keyword": "members.dallasmakerspace.org" } },
         { "terms": { "outcome.keyword": ["completed", "failed"] } },
         { "range": { "@timestamp": { "gte": "now-30d/d", "lte": "now/d" } } }
       ]
@@ -94,31 +101,39 @@ GET member-portal-logs/_search
 
 ## 4. Error hotspots by page
 
-From the UI request logs (`app: member-profile-ui`), which record `uri` and
-`status` for every request. Map URIs to features with the table below.
+Status codes are not on the request-log documents in `member-portal-logs`. They
+are in the UI's request lines in the separate `logs` index (app logs, `severity`
+INFO), as text like `Status: 404 Not Found, HTTP: GET, URL: /go/x/`. That
+message is longer than the `.keyword` limit, so match it as text, then group
+the `URL` and `Status` in a script. These lines carry the raw username and
+IP, so don't copy them out.
 
 ```json
-GET member-portal-logs/_search
+GET logs/_search
 {
-  "size": 0,
+  "size": 5000,
+  "_source": ["message"],
   "query": {
     "bool": {
       "filter": [
         { "term": { "app.keyword": "member-profile-ui" } },
-        { "exists": { "field": "status" } },
-        { "range": { "status": { "gte": 400 } } },
-        { "range": { "@timestamp": { "gte": "now-30d/d", "lte": "now/d" } } }
-      ]
-    }
-  },
-  "aggs": {
-    "by_uri": {
-      "terms": { "field": "uri.keyword", "size": 50 },
-      "aggs": { "by_status": { "terms": { "field": "status", "size": 10 } } }
+        { "match_phrase": { "message": "User agent" } },
+        { "range": { "@timestamp": { "gte": "now-7d" } } }
+      ],
+      "should": [
+        { "match_phrase": { "message": "Status: 404" } },
+        { "match_phrase": { "message": "Status: 500" } },
+        { "match_phrase": { "message": "Status: 502" } }
+      ],
+      "minimum_should_match": 1
     }
   }
 }
 ```
+
+Add a `match_phrase` per status code you want (400, 401, 403, 429, 503, 504).
+Real errors with stack traces are the `ERROR` and `WARN` lines in the same
+index: filter on `severity.keyword` and group by `logger.keyword`.
 
 ### URI → feature mapping (UI paths)
 
@@ -130,7 +145,7 @@ GET member-portal-logs/_search
 | `/groups`, `/groups/*` | `groups` |
 | `/committees`, `/committees/*` (except 3d-fab printers) | `committees` |
 | `/committees/3d-fab/printers`, `/bambu-api/*` | `bambu_printers` |
-| `/search`, `/search-preload` | `search` |
+| `/search-preload` | `search` |
 | `/interlock-tools`, `/interlock-cabinets` | `interlock_tools` / `interlock_cabinets` |
 | `/short-links`, `/short-links/*` | `short_links` |
 | `/backend-api/subscriptions/*` | follows (`profile` / `committees`) |
@@ -145,7 +160,14 @@ GET member-portal-logs/_search
 {
   "size": 10,
   "sort": [{ "@timestamp": { "order": "desc" } }],
-  "query": { "term": { "actionType.keyword": "feature_usage" } },
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "actionType.keyword": "feature_usage" } },
+        { "term": { "host.keyword": "members.dallasmakerspace.org" } }
+      ]
+    }
+  },
   "_source": ["@timestamp", "feature", "action", "outcome", "duration_ms", "entry_point", "session_hash", "member_id_hash", "app", "host"]
 }
 ```
