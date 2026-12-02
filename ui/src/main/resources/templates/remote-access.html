@@ -19,6 +19,7 @@
         (function () {
             var id = new URLSearchParams(location.search).get('autolaunch');
             if (id) {
+                window.dmsLeavingPage = true;
                 history.replaceState(null, '', '/remote-access');
                 location.href = '/remote-access/connect/' + encodeURIComponent(id);
             }

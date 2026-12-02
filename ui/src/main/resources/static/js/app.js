@@ -76,6 +76,9 @@ function initFeaturedProjectsScroll() {
 // Service Worker Registration
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
+        // A page that is already navigating away (e.g. the remote-access autolaunch redirect)
+        // can't register a worker; the next page does.
+        if (window.dmsLeavingPage) return;
         navigator.serviceWorker.register('/sw.js')
             .then(registration => {
             console.log('ServiceWorker registered:', registration.scope);
@@ -119,6 +122,9 @@ if ('serviceWorker' in navigator) {
         })
             .catch(err => {
             console.log('ServiceWorker registration failed:', err);
+
+            // InvalidStateError: the document was unloading or not fully active; not a real failure.
+            if (err && err.name === 'InvalidStateError') return;
 
             // Track registration failures
             if (typeof track === 'function') {
