@@ -227,6 +227,16 @@ class NotificationsRepositoryTest {
   }
 
   @Test
+  fun `existingProviderIds should return only the transmissions we sent`() = runBlocking {
+    insert(status = NotificationStatus.SENT, providerId = "txn")
+    insert(status = NotificationStatus.SENT, providerId = "txn")
+    insert(status = NotificationStatus.QUEUED, providerId = null)
+
+    assertEquals(setOf("txn"), repository.existingProviderIds(listOf("txn", "other", "txn")))
+    assertEquals(emptySet<String>(), repository.existingProviderIds(emptyList()))
+  }
+
+  @Test
   fun `insertSuppression should not duplicate a reason`() = runBlocking {
     repository.insertSuppression("jdoe", "jdoe@example.com", "BOUNCE")
     repository.insertSuppression("jdoe", "jdoe@example.com", "BOUNCE")

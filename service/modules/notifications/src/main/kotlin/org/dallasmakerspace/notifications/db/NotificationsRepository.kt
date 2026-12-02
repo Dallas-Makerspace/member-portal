@@ -116,6 +116,16 @@ constructor(loggerFactory: LoggerFactory, private val templateRegistry: Template
         NotificationsTable.select { NotificationsTable.providerId eq providerId }.toList())
   }
 
+  /** Which of [providerIds] belong to a notification we sent, in one query per chunk. */
+  suspend fun existingProviderIds(providerIds: Collection<String>): Set<String> =
+      providerIds.distinct().chunked(PROVIDER_ID_CHUNK).flatMapTo(mutableSetOf()) { chunk ->
+        suspendTransaction {
+          NotificationsTable.slice(NotificationsTable.providerId)
+              .select { NotificationsTable.providerId inList chunk }
+              .mapNotNull { it[NotificationsTable.providerId] }
+        }
+      }
+
   /**
    * Usernames of up to [limit] members with an immediate row due now: QUEUED past its hold window
    * or FAILED past its retry delay. [onlyUsernames] restricts the query (e.g. to pilot testers) so
@@ -601,5 +611,7 @@ constructor(loggerFactory: LoggerFactory, private val templateRegistry: Template
 
     /** Longest plausible gap between creating a row and sending it (digests, retries, pauses). */
     const val MAX_SEND_DELAY_DAYS = 62L
+
+    const val PROVIDER_ID_CHUNK = 500
   }
 }

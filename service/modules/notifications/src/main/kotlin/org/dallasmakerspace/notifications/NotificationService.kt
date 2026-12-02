@@ -353,6 +353,10 @@ constructor(
             .keys
       }
 
+  /** The subset of [providerIds] that belong to a notification we sent, in one lookup. */
+  suspend fun knownProviderIds(providerIds: Collection<String>): Set<String> =
+      repository.existingProviderIds(providerIds)
+
   /**
    * Confirms provider-side delivery for every notification sent in the transmission [providerId]
    * (one row, or every row of a digest). Driven by the `delivery` event on the provider webhook.

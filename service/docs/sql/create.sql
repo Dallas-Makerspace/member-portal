@@ -367,6 +367,7 @@ CREATE TABLE `notifications` (
   KEY `notifications_profile_id_IDX` (`profile_id`) USING BTREE,
   KEY `notifications_status_next_attempt_IDX` (`status`,`next_attempt_at`) USING BTREE,
   KEY `notifications_created_at_IDX` (`created_at`) USING BTREE,
+  KEY `notifications_provider_id_IDX` (`provider_id`) USING BTREE,
   CONSTRAINT `notifications_profile_FK` FOREIGN KEY (`profile_id`) REFERENCES `profile` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Notification outbox and unified communication log.';
 

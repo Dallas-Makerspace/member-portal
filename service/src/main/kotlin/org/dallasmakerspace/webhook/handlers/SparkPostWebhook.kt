@@ -43,13 +43,20 @@ class SparkPostWebhook @Inject constructor(private val notificationService: Noti
           return WebhookResult(false, "Invalid SparkPost webhook payload: ${e.message}")
         }
 
+    val events = envelopes.mapNotNull { it.msys.values.firstOrNull() }.filter { it.transmissionId != null }
+    // The SparkPost account also carries mail we did not send, and a large batch used to cost one
+    // query per event, which backed up the DB pool and made SparkPost retry the batch.
+    val known =
+        notificationService.knownProviderIds(events.mapNotNull { it.transmissionId }.distinct())
     var processed = 0
-    for (envelope in envelopes) {
-      val event = envelope.msys.values.firstOrNull() ?: continue
+    for (event in events) {
       val transmissionId = event.transmissionId ?: continue
+      if (transmissionId !in known) continue
       handleEvent(event, transmissionId)
       processed++
     }
+    val ignored = events.size - processed
+    if (ignored > 0) logger.info("Ignored $ignored SparkPost events for transmissions we did not send")
     return WebhookResult(true, "Processed $processed of ${envelopes.size} SparkPost events")
   }
 

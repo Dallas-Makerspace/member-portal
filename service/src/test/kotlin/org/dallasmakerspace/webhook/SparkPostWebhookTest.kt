@@ -10,13 +10,45 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 
 class SparkPostWebhookTest {
 
+  private fun serviceKnowing(vararg ids: String): NotificationService =
+      mock<NotificationService>().also {
+        runBlocking { whenever(it.knownProviderIds(any())).thenReturn(ids.toSet()) }
+      }
+
+  @Test
+  fun `handleWebhook should ignore events for transmissions we did not send, with one lookup`() =
+      runBlocking {
+        val notificationService = serviceKnowing("ours")
+        val handler = SparkPostWebhook(notificationService)
+
+        val result =
+            handler.handleWebhook(
+                """
+          [
+            {"msys":{"message_event":{"type":"delivery","transmission_id":"ours"}}},
+            {"msys":{"message_event":{"type":"delivery","transmission_id":"theirs"}}},
+            {"msys":{"message_event":{"type":"delivery","transmission_id":"theirs"}}}
+          ]
+          """
+                    .trimIndent())
+
+        assertTrue(result.success)
+        assertTrue(result.message.contains("Processed 1 of 3"))
+        verify(notificationService).recordDelivery(eq("ours"), any())
+        verify(notificationService, never()).recordDelivery(eq("theirs"), any())
+        verify(notificationService, times(1)).knownProviderIds(eq(listOf("ours", "theirs")))
+        Unit
+      }
+
   @Test
   fun `handleWebhook should record delivery events`() = runBlocking {
-    val notificationService = mock<NotificationService>()
+    val notificationService = serviceKnowing("txn-1")
     val handler = SparkPostWebhook(notificationService)
 
     val result =
@@ -43,7 +75,7 @@ class SparkPostWebhookTest {
 
   @Test
   fun `handleWebhook should record bounce events and suppress the recipient`() = runBlocking {
-    val notificationService = mock<NotificationService>()
+    val notificationService = serviceKnowing("txn-2")
     val handler = SparkPostWebhook(notificationService)
 
     handler.handleWebhook(
@@ -70,7 +102,7 @@ class SparkPostWebhookTest {
 
   @Test
   fun `handleWebhook should record open and click as engagement`() = runBlocking {
-    val notificationService = mock<NotificationService>()
+    val notificationService = serviceKnowing("txn-3")
     val handler = SparkPostWebhook(notificationService)
 
     handler.handleWebhook(
@@ -89,7 +121,7 @@ class SparkPostWebhookTest {
 
   @Test
   fun `handleWebhook should ignore unhandled event types`() = runBlocking {
-    val notificationService = mock<NotificationService>()
+    val notificationService = serviceKnowing("txn-4")
     val handler = SparkPostWebhook(notificationService)
 
     val result =
@@ -105,7 +137,7 @@ class SparkPostWebhookTest {
 
   @Test
   fun `handleWebhook should skip events with no transmission id`() = runBlocking {
-    val notificationService = mock<NotificationService>()
+    val notificationService = serviceKnowing("txn-5")
     val handler = SparkPostWebhook(notificationService)
 
     val result = handler.handleWebhook("""[{"msys":{"message_event":{"type":"delivery"}}}]""")
@@ -117,7 +149,7 @@ class SparkPostWebhookTest {
 
   @Test
   fun `handleWebhook should process a batch of multiple events`() = runBlocking {
-    val notificationService = mock<NotificationService>()
+    val notificationService = serviceKnowing("a", "b")
     val handler = SparkPostWebhook(notificationService)
 
     val result =
