@@ -3,6 +3,8 @@ FROM eclipse-temurin:21-jre-alpine
 
 # Pick up OS security fixes published after the base image was built; Trivy fails the deploy on
 # fixed HIGH/CRITICAL CVEs (e.g. libexpat, brotli-libs).
+# Changes daily (set by CD) so the cached upgrade layer cannot go stale.
+ARG OS_UPGRADE_DATE
 RUN apk upgrade --no-cache
 
 # Add non-root user for security
