@@ -388,10 +388,7 @@ object ConfigRegistry {
           key = "search.dialog.enabled",
           description = "Use the new search dialog",
           category = "Search",
-          defaultValue = FeatureFlagValue(
-              enabledUsernames = setOf("mandarlimaye"),
-              enabledGroupNames = setOf("IT Early Access"),
-          ),
+          defaultValue = FeatureFlagValue(enabled = true),
           type = ConfigValueType.FeatureFlagType,
       )
 
