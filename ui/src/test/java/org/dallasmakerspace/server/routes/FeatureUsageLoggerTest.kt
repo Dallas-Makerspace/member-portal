@@ -46,6 +46,16 @@ class FeatureUsageLoggerTest {
   }
 
   @Test
+  fun `validate accepts the remote access tip events`() {
+    val tip = base + mapOf("feature" to "remote_access_tip", "entry_point" to "/remote-access")
+    for (action in listOf("view", "cta_click", "dismiss")) {
+      assertEquals(
+          tip + ("action" to action) + ("entry_point" to FeatureUsageLogger.routeTemplate("/remote-access")),
+          FeatureUsageLogger.validate(tip + ("action" to action)))
+    }
+  }
+
+  @Test
   fun `validate rejects invalid payloads`() {
     assertNull(FeatureUsageLogger.validate(base + ("feature" to "admin")))
     assertNull(FeatureUsageLogger.validate(base + ("action" to "teleport")))

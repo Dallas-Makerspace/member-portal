@@ -127,6 +127,7 @@ internal constructor(signKey: ByteArray, loggerFactory: LoggerFactory) {
             "suggested_courses",
             "notifications",
             "settings",
+            "remote_access_tip",
         )
 
     val ACTIONS =
@@ -144,6 +145,8 @@ internal constructor(signKey: ByteArray, loggerFactory: LoggerFactory) {
             "create",
             "join",
             "leave",
+            "cta_click",
+            "dismiss",
         )
 
     val OUTCOMES = setOf("started", "completed", "failed", "abandoned")

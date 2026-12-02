@@ -12,8 +12,8 @@
     const EXCLUDED_PATHS = ['/go/'];
 
     // feature_usage allow-lists, mirroring FeatureUsageLogger; the server validates again.
-    const FEATURES = ['profile', 'groups', 'committees', 'search', 'interlock_tools', 'interlock_cabinets', 'bambu_printers', 'short_links', 'suggested_events', 'suggested_courses', 'notifications', 'settings'];
-    const FEATURE_ACTIONS = ['view', 'edit_start', 'edit_submit', 'search', 'follow', 'unfollow', 'message', 'print_watch', 'print_unwatch', 'copy', 'create', 'join', 'leave'];
+    const FEATURES = ['profile', 'groups', 'committees', 'search', 'interlock_tools', 'interlock_cabinets', 'bambu_printers', 'short_links', 'suggested_events', 'suggested_courses', 'notifications', 'settings', 'remote_access_tip'];
+    const FEATURE_ACTIONS = ['view', 'edit_start', 'edit_submit', 'search', 'follow', 'unfollow', 'message', 'print_watch', 'print_unwatch', 'copy', 'create', 'join', 'leave', 'cta_click', 'dismiss'];
     const FEATURE_OUTCOMES = ['started', 'completed', 'failed', 'abandoned'];
 
     // Member-facing pages only; admin, debug and API paths are left out.

@@ -40,12 +40,13 @@ session sending more than 60 events a minute gets 429.
 
 `profile`, `groups`, `committees`, `search`, `interlock_tools`,
 `interlock_cabinets`, `bambu_printers`, `short_links`, `suggested_events`,
-`suggested_courses`, `notifications`, `settings`.
+`suggested_courses`, `notifications`, `settings`, `remote_access_tip`.
 
 ### Actions
 
 `view`, `edit_start`, `edit_submit`, `search`, `follow`, `unfollow`,
-`message`, `print_watch`, `print_unwatch`, `copy`, `create`, `join`, `leave`.
+`message`, `print_watch`, `print_unwatch`, `copy`, `create`, `join`, `leave`,
+`cta_click`, `dismiss`.
 
 ## What emits what
 
@@ -58,6 +59,7 @@ One-shot events carry only a final outcome (`completed` or `failed`):
 | `profile` or `committees` / `follow`, `unfollow` | Subscribe button, after the server answers. |
 | `groups` / `join`, `leave` | Group page, after the server answers (a cancelled confirm sends nothing). |
 | `bambu_printers` / `print_watch`, `print_unwatch` | Printer reminders, after the server answers. |
+| `remote_access_tip` / `view`, `cta_click`, `dismiss` | The "you don't need the jump server to add members to groups" tip on the Remote Access page (`remote-access-tip.js`): shown on page load, the Find a group button, the close button. Dismissal is remembered in the browser. Count distinct `member_id_hash` per action for who saw it and who acted. |
 | `settings` / `edit_submit` | Server side, on every settings save (autosave and no-JS forms). |
 | `profile` / `edit_submit` | Server side, on a social links save. |
 | `groups` / `edit_submit` | Server side, on a group settings save. |
