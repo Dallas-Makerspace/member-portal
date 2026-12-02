@@ -63,7 +63,9 @@ class HttpRfidClient(
       attempt: Int,
       operationDescription: String
   ): Boolean {
-    log.warn("$operationDescription for $ip on attempt $attempt/$maxLoginAttempts: ${e.message}")
+    // The controllers stall on some back-to-back requests; a retry recovers, so only the last
+    // attempt is a problem worth a WARN/ERROR.
+    log.info("$operationDescription for $ip on attempt $attempt/$maxLoginAttempts: ${e.message}")
     if (attempt < maxLoginAttempts) {
       val delayMs = 1000L * (1 shl (attempt - 1)) // 1s, 2s exponential backoff
       log.info("Retrying operation on $ip in ${delayMs}ms...")
