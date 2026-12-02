@@ -23,29 +23,37 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.dallasmakerspace.agent.AgentTool
 import org.dallasmakerspace.agent.ToolContext
 import org.dallasmakerspace.agent.ToolResult
+import org.dallasmakerspace.askai.search.TalkViewer
+import org.dallasmakerspace.core.AppConfig
 import org.dallasmakerspace.models.agent.AgentSourceLink
 
 /** A fetched page: HTTP status and body. */
 data class TalkResponse(val status: Int, val body: String)
 
 /**
- * Reads public Talk pages. It sends no API key and no user, so it sees exactly what a signed-out
- * visitor sees: private categories and messages answer 403 or 404.
+ * Reads Talk pages as a member (the API key impersonates them) or, with no member, signed out.
+ * Either way Talk applies that reader's own permissions: what they may not see answers 403 or 404.
  */
 @Singleton
-open class TalkFetcher @Inject constructor() {
+open class TalkFetcher @Inject constructor(private val appConfig: AppConfig) {
   private val http =
       HttpClient.newBuilder()
           .connectTimeout(Duration.ofSeconds(CONNECT_SECONDS))
           .followRedirects(HttpClient.Redirect.NEVER)
           .build()
 
-  open suspend fun get(url: String): TalkResponse =
+  open suspend fun get(url: String, talkUsername: String?): TalkResponse =
       withContext(Dispatchers.IO) {
         val request =
             HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(READ_SECONDS))
                 .header("Accept", "application/json")
+                .apply {
+                  if (talkUsername != null) {
+                    header("Api-Key", appConfig.requireStringProperty("app.discourse.apiKey"))
+                    header("Api-Username", talkUsername)
+                  }
+                }
                 .GET()
                 .build()
         val response = http.send(request, HttpResponse.BodyHandlers.ofString())
@@ -60,13 +68,16 @@ open class TalkFetcher @Inject constructor() {
 
 /** Reads one Talk topic from a link or id, optionally the part around one post. */
 @Singleton
-class ReadTalkTopicTool @Inject constructor(private val fetcher: TalkFetcher) : AgentTool {
+class ReadTalkTopicTool
+@Inject
+constructor(private val fetcher: TalkFetcher, private val viewer: TalkViewer) : AgentTool {
   override val descriptor =
       ToolDescriptor(
           "read_talk_topic",
           "Read a topic on Talk, the Dallas Makerspace forum: title and the posts in order. Pass a " +
               "Talk link such as https://talk.dallasmakerspace.org/t/some-topic/123/5 (the number " +
-              "after the id is a post to jump to) or a topic id. Only public topics can be read.",
+              "after the id is a post to jump to) or a topic id. Reads as the member asking, so it can open " +
+              "members-only topics and their own private messages, and nothing else.",
           requiredParameters = emptyList(),
           optionalParameters =
               listOf(
@@ -80,15 +91,24 @@ class ReadTalkTopicTool @Inject constructor(private val fetcher: TalkFetcher) : 
             ?: return ToolResult(
                 "Give a link to a topic on $HOST, like $BASE/t/some-topic/123, or a topic id.", isError = true)
     val path = if (target.post != null && target.post > 1) "t/${target.topicId}/${target.post}.json" else "t/${target.topicId}.json"
+    val talkUsername = viewer.talkUsernameFor(context.username)
     val response =
         try {
-          fetcher.get("$BASE/$path")
+          fetcher.get("$BASE/$path", talkUsername)
         } catch (e: java.io.IOException) {
           return ToolResult("Talk could not be reached right now.", isError = true)
         }
     when (response.status) {
       200 -> Unit
-      403, 404, 410 -> return ToolResult("That topic is not available. It may be private or deleted.", isError = true)
+      403, 404, 410 ->
+          return ToolResult(
+              "That topic is not available. It may be deleted or private" +
+                  if (talkUsername == null) {
+                    ", and this member has no linked Talk account, so only public topics can be read."
+                  } else {
+                    ", and this member cannot see it."
+                  },
+              isError = true)
       else -> return ToolResult("Talk answered with an error (${response.status}).", isError = true)
     }
     val topic =
@@ -97,9 +117,8 @@ class ReadTalkTopicTool @Inject constructor(private val fetcher: TalkFetcher) : 
         } catch (e: IllegalArgumentException) {
           return ToolResult("Talk sent something unreadable.", isError = true)
         }
-    if (topic["archetype"]?.jsonPrimitive?.contentOrNull == "private_message") {
-      return ToolResult("That topic is not available. It may be private or deleted.", isError = true)
-    }
+    val archetype = topic["archetype"]?.jsonPrimitive?.contentOrNull ?: "regular"
+    val isPublic = viewer.isPublic(archetype, topic["category_id"]?.jsonPrimitive?.intOrNull)
     val title = topic["title"]?.jsonPrimitive?.contentOrNull ?: "Talk topic"
     val slug = topic["slug"]?.jsonPrimitive?.contentOrNull ?: "topic"
     val total = topic["posts_count"]?.jsonPrimitive?.intOrNull
@@ -119,7 +138,8 @@ class ReadTalkTopicTool @Inject constructor(private val fetcher: TalkFetcher) : 
     val url = "$BASE/t/$slug/${target.topicId}" + (target.post?.let { "/$it" } ?: "")
     return ToolResult(
         "Title: $title\nLink: $url\n\n" + rendered.joinToString("\n\n") + more,
-        listOf(AgentSourceLink(title, url, "Talk")))
+        listOf(AgentSourceLink(title, url, "Talk")),
+        privateReason = if (isPublic) null else TalkViewer.PRIVATE_REASON)
   }
 
   /** The topic and post a link or the ids point at, or null for anything off Talk. */

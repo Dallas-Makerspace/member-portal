@@ -18,6 +18,7 @@ import org.dallasmakerspace.core.LoggerFactory
 
 private const val DISCOURSE_BASE_URL = "https://talk.dallasmakerspace.org"
 private const val DEFAULT_RETRY_AFTER_SECONDS = 60L
+private const val CATEGORY_CACHE_MILLIS = 600_000L
 
 @Singleton
 class DiscourseApiClient
@@ -448,28 +449,40 @@ constructor(private val appConfig: AppConfig, loggerFactory: LoggerFactory) : ID
     }
   }
 
-  override suspend fun searchTopics(query: String, categoryId: Int?): DiscourseSearchResponse {
-    val baseUrl = DISCOURSE_BASE_URL
-    val apiKey = appConfig.requireStringProperty("app.discourse.apiKey")
+  override suspend fun searchTopics(query: String, categoryId: Int?): DiscourseSearchResponse =
+      search(query, categoryId, "system")
 
+  override suspend fun searchTopicsAs(
+      query: String,
+      talkUsername: String?
+  ): DiscourseSearchResponse = search(query, null, talkUsername)
+
+  private suspend fun search(
+      query: String,
+      categoryId: Int?,
+      talkUsername: String?
+  ): DiscourseSearchResponse {
+    val apiKey = appConfig.requireStringProperty("app.discourse.apiKey")
     val categoryParam = if (categoryId != null) "&category=$categoryId" else ""
-    val url = "$baseUrl/search.json?q=${java.net.URLEncoder.encode(query, "UTF-8")}$categoryParam"
+    val url =
+        "$DISCOURSE_BASE_URL/search.json?q=${java.net.URLEncoder.encode(query, "UTF-8")}$categoryParam"
 
     try {
       val response =
           getClient().use {
             it.request(url) {
               method = HttpMethod.Get
-              header("Api-Key", apiKey)
-              header("Api-Username", "system")
+              if (talkUsername != null) {
+                header("Api-Key", apiKey)
+                header("Api-Username", talkUsername)
+              }
             }
           }
 
       when (response.status) {
         HttpStatusCode.OK -> {
           log.debug("Successfully searched topics with query: $query")
-          val responseBody = response.bodyAsText()
-          return json.decodeFromString<DiscourseSearchResponse>(responseBody)
+          return json.decodeFromString<DiscourseSearchResponse>(response.bodyAsText())
         }
         else -> {
           throw DiscourseApiException(
@@ -480,6 +493,42 @@ constructor(private val appConfig: AppConfig, loggerFactory: LoggerFactory) : ID
       throw DiscourseApiException("Failed to search topics with query: $query", e)
     } catch (e: kotlinx.serialization.SerializationException) {
       throw DiscourseApiException("Failed to parse search response for query: $query", e)
+    }
+  }
+
+  @Volatile private var publicCategories: Pair<Long, Set<Int>>? = null
+
+  override suspend fun publicCategoryIds(): Set<Int> {
+    val now = System.currentTimeMillis()
+    publicCategories?.let { (at, ids) -> if (now - at < CATEGORY_CACHE_MILLIS) return ids }
+    val apiKey = appConfig.requireStringProperty("app.discourse.apiKey")
+    return try {
+      val response =
+          getClient().use {
+            it.request("$DISCOURSE_BASE_URL/site.json") {
+              method = HttpMethod.Get
+              header("Api-Key", apiKey)
+              header("Api-Username", "system")
+            }
+          }
+      if (response.status != HttpStatusCode.OK) {
+        log.warn("Could not list Talk categories: ${response.status}")
+        return emptySet()
+      }
+      val ids =
+          json.decodeFromString<DiscourseSiteResponse>(response.bodyAsText())
+              .categories
+              .filter { !it.readRestricted }
+              .map { it.id }
+              .toSet()
+      publicCategories = now to ids
+      ids
+    } catch (e: IOException) {
+      log.warn("Could not list Talk categories", e)
+      emptySet()
+    } catch (e: kotlinx.serialization.SerializationException) {
+      log.warn("Could not parse Talk categories", e)
+      emptySet()
     }
   }
 }

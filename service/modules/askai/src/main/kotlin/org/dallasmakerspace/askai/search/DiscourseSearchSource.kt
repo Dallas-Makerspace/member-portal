@@ -7,42 +7,48 @@ import org.dallasmakerspace.core.LoggerFactory
 import org.dallasmakerspace.discourse.IDiscourseApiClient
 import org.dallasmakerspace.models.SearchResult
 
+/** Talk results, and whether any came from a private message or a members-only category. */
+data class TalkHits(val results: List<SearchResult>, val hasPrivate: Boolean)
+
 private const val DISCOURSE_BASE_URL = "https://talk.dallasmakerspace.org"
 private const val SEARCH_MONTHS_BACK = 18L
 
 /**
  * Search source implementation for Discourse forum. Searches the DMS Talk forum for relevant topics
- * and posts. Results are limited to the past 6 months to prioritize recent discussions.
+ * and posts. Results are limited to the past 18 months.
  */
 class DiscourseSearchSource
 @Inject
-constructor(private val discourseClient: IDiscourseApiClient, loggerFactory: LoggerFactory) :
-    SearchSource {
+constructor(
+    private val discourseClient: IDiscourseApiClient,
+    private val viewer: TalkViewer,
+    loggerFactory: LoggerFactory,
+) : SearchSource {
   private val log = loggerFactory.create(javaClass)
 
   override fun getName(): String = "Talk"
 
   override fun getPriority(): Int = 2 // Community discussions after official docs
 
-  override suspend fun search(query: String, limit: Int): List<SearchResult> {
-    // Add date filter to limit results to past 6 months
+  /** Signed-out search: public topics only. */
+  override suspend fun search(query: String, limit: Int): List<SearchResult> =
+      searchAs(null, query, limit).results
+
+  /** Searches as [talkUsername] (null: signed out), so only what that member may see comes back. */
+  suspend fun searchAs(talkUsername: String?, query: String, limit: Int): TalkHits {
     val afterDate = LocalDate.now().minusMonths(SEARCH_MONTHS_BACK)
-    val dateFilter = "after:${afterDate.format(DateTimeFormatter.ISO_LOCAL_DATE)}"
-    val queryWithDateFilter = "$query $dateFilter"
+    val queryWithDateFilter = "$query after:${afterDate.format(DateTimeFormatter.ISO_LOCAL_DATE)}"
 
     log.debug("Searching Discourse for: $queryWithDateFilter")
 
     return try {
-      val response = discourseClient.searchTopics(queryWithDateFilter)
-      val results = mutableListOf<SearchResult>()
-
-      // Convert topics to search results
-      response.topics.take(limit).forEach { topic ->
-        // Find matching post blurb if available
-        val matchingPost = response.posts.find { it.topicId == topic.id }
-        val snippet = matchingPost?.blurb ?: "Discussion topic on ${topic.title}"
-
-        results.add(
+      val response = discourseClient.searchTopicsAs(queryWithDateFilter, talkUsername)
+      val topics = response.topics.take(limit)
+      val hasPrivate = topics.any { !viewer.isPublic(it.archetype, it.categoryId) }
+      val results =
+          topics.map { topic ->
+            val matchingPost = response.posts.find { it.topicId == topic.id }
+            val snippet = matchingPost?.blurb ?: "Discussion topic on ${topic.title}"
             SearchResult(
                 title = topic.title,
                 snippet = cleanSnippet(snippet),
@@ -50,14 +56,13 @@ constructor(private val discourseClient: IDiscourseApiClient, loggerFactory: Log
                 source = getName(),
                 relevanceScore = null,
                 sourceCategory = SearchResult.TALK_FORUM,
-            ))
-      }
-
+            )
+          }
       log.debug("Found ${results.size} Discourse results")
-      results
+      TalkHits(results, hasPrivate)
     } catch (e: Exception) {
       log.error("Failed to search Discourse for: $query", e)
-      emptyList()
+      TalkHits(emptyList(), false)
     }
   }
 

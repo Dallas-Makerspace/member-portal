@@ -17,6 +17,8 @@ import org.dallasmakerspace.askai.search.CalendarSearchSource
 import org.dallasmakerspace.askai.search.DiscourseSearchSource
 import org.dallasmakerspace.askai.search.MoodleCourseSearchSource
 import org.dallasmakerspace.askai.search.SearchSource
+import org.dallasmakerspace.askai.search.TalkHits
+import org.dallasmakerspace.askai.search.TalkViewer
 import org.dallasmakerspace.models.SearchResult
 import org.dallasmakerspace.models.agent.AgentSourceLink
 
@@ -38,28 +40,39 @@ abstract class SearchSourceTool(
 
   protected open fun header(): String = ""
 
+  /** The results for [query]; a source that depends on who is asking overrides this. */
+  protected open suspend fun lookup(query: String, context: ToolContext): TalkHits =
+      TalkHits(source.search(query, RESULT_LIMIT), false)
+
   override suspend fun run(args: JsonObject, context: ToolContext): ToolResult {
     val query = args["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
     if (query.isEmpty()) return ToolResult("Missing query.", isError = true)
-    val results = source.search(query, RESULT_LIMIT)
+    val (results, hasPrivate) = lookup(query, context)
     if (results.isEmpty()) return ToolResult(header() + "No results for \"$query\".")
     return ToolResult(
         header() + results.joinToString("\n\n") { it.asText() },
-        results.map { AgentSourceLink(it.title, it.url, source.getName()) })
+        results.map { AgentSourceLink(it.title, it.url, source.getName()) },
+        privateReason = if (hasPrivate) TalkViewer.PRIVATE_REASON else null)
   }
 
   private fun SearchResult.asText() = "Title: $title\nLink: $url\nDetails: $snippet"
 }
 
 @Singleton
-class SearchTalkTool @Inject constructor(source: DiscourseSearchSource) :
+class SearchTalkTool
+@Inject
+constructor(private val talk: DiscourseSearchSource, private val viewer: TalkViewer) :
     SearchSourceTool(
-        source,
+        talk,
         "search_talk",
         "Search Talk, the Dallas Makerspace community forum (talk.dallasmakerspace.org), for " +
-            "member discussions from the last 18 months. Community opinions and tips, not official " +
-            "policy, and possibly outdated.",
-        "Short keyword phrase, 2-5 words, not a question")
+            "member discussions from the last 18 months, as the member asking: results include " +
+            "members-only topics and their own private messages. Community opinions and tips, not " +
+            "official policy, and possibly outdated.",
+        "Short keyword phrase, 2-5 words, not a question") {
+  override suspend fun lookup(query: String, context: ToolContext): TalkHits =
+      talk.searchAs(viewer.talkUsernameFor(context.username), query, RESULT_LIMIT)
+}
 
 @Singleton
 class SearchCalendarTool @Inject constructor(source: CalendarSearchSource) :

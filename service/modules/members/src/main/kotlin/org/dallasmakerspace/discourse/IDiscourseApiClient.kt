@@ -58,14 +58,21 @@ interface IDiscourseApiClient {
    */
   suspend fun pinTopic(topicId: Int, pinned: Boolean, pinGlobally: Boolean = false)
 
-  /**
-   * Search for topics in Discourse.
-   *
-   * @param query The search query string
-   * @param categoryId Optional category ID to filter results
-   * @return DiscourseSearchResponse containing matching topics
-   */
+  /** Search as the `system` admin, optionally within one category; sees every category. */
   suspend fun searchTopics(query: String, categoryId: Int? = null): DiscourseSearchResponse
+
+  /**
+   * Search Talk as [talkUsername] (the API key impersonates them), so results are exactly what
+   * they may see, including their own private messages. Null searches signed out: public topics
+   * only.
+   */
+  suspend fun searchTopicsAs(query: String, talkUsername: String?): DiscourseSearchResponse
+
+  /**
+   * Ids of categories anyone can read. Empty when the list cannot be fetched, so callers treat
+   * every topic as not public.
+   */
+  suspend fun publicCategoryIds(): Set<Int>
 
   suspend fun getCategoryTopics(
       categorySlug: String,

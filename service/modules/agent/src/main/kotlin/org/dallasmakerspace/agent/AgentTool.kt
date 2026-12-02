@@ -76,4 +76,6 @@ data class ToolResult(
     val isError: Boolean = false,
     /** JSON `{id, version, kind, title}` when the tool saved an artifact; sent to the browser. */
     val artifactChange: String? = null,
+    /** Set when the output came from something private; the conversation is then marked private. */
+    val privateReason: String? = null,
 )

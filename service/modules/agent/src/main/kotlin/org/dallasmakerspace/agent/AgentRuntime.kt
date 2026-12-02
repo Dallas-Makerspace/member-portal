@@ -216,6 +216,9 @@ class AgentRuntime(
     if (tool?.touchesPersonalInfo == true && state.privateReason == null) {
       state.privateReason = "Used ${call.name}, which can see member information"
     }
+    if (result.privateReason != null && state.privateReason == null) {
+      state.privateReason = result.privateReason
+    }
     state.sources += result.sources.filter { s -> state.sources.none { it.url == s.url } }
     val output = result.output.take(tool?.maxResultChars ?: AgentTool.DEFAULT_MAX_RESULT_CHARS)
     state.toolCalls +=

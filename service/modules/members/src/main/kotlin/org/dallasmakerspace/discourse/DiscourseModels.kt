@@ -23,7 +23,9 @@ data class DiscourseTopicSearchResult(
     @SerialName("pinned_globally") val pinnedGlobally: Boolean = false,
     @SerialName("pinned") val pinned: Boolean = false,
     @SerialName("closed") val closed: Boolean = false,
-    @SerialName("category_id") val categoryId: Int? = null
+    @SerialName("category_id") val categoryId: Int? = null,
+    /** "regular" for a public-style topic; "private_message" for a PM. */
+    @SerialName("archetype") val archetype: String = "regular",
 )
 
 /** Represents a single user action (e.g. a reply) from GET /user_actions.json. */
@@ -123,4 +125,16 @@ data class DiscourseTopicDetails(
     /** "regular" for a public topic; "private_message" for a PM. */
     @SerialName("archetype") val archetype: String = "regular",
     @SerialName("visible") val visible: Boolean = true,
+)
+
+/** A category in GET /site.json; [readRestricted] is true when only some groups can read it. */
+@Serializable
+data class DiscourseSiteCategory(
+    @SerialName("id") val id: Int,
+    @SerialName("read_restricted") val readRestricted: Boolean = true,
+)
+
+@Serializable
+data class DiscourseSiteResponse(
+    @SerialName("categories") val categories: List<DiscourseSiteCategory> = emptyList()
 )

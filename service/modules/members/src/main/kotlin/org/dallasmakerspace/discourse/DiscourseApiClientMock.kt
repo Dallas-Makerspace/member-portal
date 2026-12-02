@@ -96,6 +96,13 @@ class DiscourseApiClientMock @Inject constructor(loggerFactory: LoggerFactory) :
     return DiscourseSearchResponse(topics = emptyList(), posts = emptyList())
   }
 
+  override suspend fun searchTopicsAs(query: String, talkUsername: String?): DiscourseSearchResponse {
+    log.info("Mocked searching topics with query: $query")
+    return DiscourseSearchResponse(topics = emptyList(), posts = emptyList())
+  }
+
+  override suspend fun publicCategoryIds(): Set<Int> = emptySet()
+
   override suspend fun getCategoryTopics(
       categorySlug: String,
       categoryId: Int,
