@@ -54,5 +54,9 @@ internal class TtlCache<K : Any, V>(
     return value
   }
 
+  fun put(key: K, value: V) {
+    map[key] = Entry(value, now() + ttl.toMillis())
+  }
+
   fun clear() = map.clear()
 }

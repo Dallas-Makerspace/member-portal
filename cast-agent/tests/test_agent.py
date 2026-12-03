@@ -65,6 +65,30 @@ def test_reload_goes_only_to_the_committee_that_changed(clock, reactor, service)
     assert devices["b.example.internal"].sent == []
 
 
+def test_tool_status_goes_only_to_that_committees_running_dashboards(clock, reactor, service):
+    agent, devices = build_agent(clock, reactor, service)
+    service.target_list = [
+        make_target(id=1, committee_id=9, host="a.example.internal"),
+        make_target(id=2, committee_id=4, host="b.example.internal"),
+        make_target(id=3, committee_id=9, host="c.example.internal"),
+    ]
+    agent.reconcile()
+    for host, device in devices.items():
+        device.events.on_connection(True)
+        device.events.on_status("YOUTUBE" if host.startswith("c") else APP, "Dashboard", "s1")
+    reactor.run_due()
+    for device in devices.values():
+        device.sent.clear()
+    tools = {"available": True, "tools": [{"name": "Jointer", "inUse": True, "underMaintenance": False}]}
+
+    agent.handle({"type": "tools", "committeeId": 9, "tools": tools})
+    agent.handle({"type": "tools", "committeeId": 9})
+
+    assert devices["a.example.internal"].sent == [{"type": "tools", "tools": tools}]
+    assert devices["b.example.internal"].sent == []
+    assert devices["c.example.internal"].sent == []
+
+
 def test_a_failed_target_load_is_retried(clock, reactor, service):
     agent, devices = build_agent(clock, reactor, service)
 

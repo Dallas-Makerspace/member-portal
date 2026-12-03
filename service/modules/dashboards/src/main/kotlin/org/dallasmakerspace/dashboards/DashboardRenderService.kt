@@ -14,6 +14,7 @@ import org.dallasmakerspace.calendar.CalendarService
 import org.dallasmakerspace.core.AppConfig
 import org.dallasmakerspace.core.LoggerFactory
 import org.dallasmakerspace.dashboards.db.DashboardRepository
+import org.dallasmakerspace.dashboards.tools.ToolStatusHub
 import org.dallasmakerspace.members.GroupHistoryRepository
 import org.dallasmakerspace.models.ActionType
 import org.dallasmakerspace.models.Committee
@@ -44,7 +45,7 @@ constructor(
     private val groupHistory: GroupHistoryRepository,
     private val chairMessages: CommitteeMessagesRepository,
     private val members: DashboardMembers,
-    private val interlock: InterlockService,
+    private val tools: ToolStatusHub,
     private val appConfig: AppConfig,
     loggerFactory: LoggerFactory,
 ) {
@@ -133,15 +134,14 @@ constructor(
                 heading = widget.config.heading,
                 members = members.rows(widget.config.members))
         WidgetType.TOOL_STATUS -> {
-          val list = interlock.list(widget.config.toolMode)
-          candidates += System.currentTimeMillis() + TOOL_REFRESH.toMillis()
+          val snapshot = tools.snapshot(committee)
           RenderedWidget(
               slot = widget.slot,
               type = widget.type,
               heading = widget.config.heading,
-              tools = list.rows,
+              tools = snapshot.rows(widget.config.toolMode),
               toolMode = widget.config.toolMode,
-              toolsAvailable = list.available)
+              toolsAvailable = snapshot.available)
         }
         WidgetType.TEXT_IMAGE ->
             RenderedWidget(
@@ -222,7 +222,6 @@ constructor(
     val GROUPS_TTL: Duration = Duration.ofHours(1)
     val CHAIR_WINDOW: Duration = Duration.ofDays(14)
     /** Tool status changes by the minute and has no push source, so a TV asks again this often. */
-    val TOOL_REFRESH: Duration = Duration.ofSeconds(60)
     val LABEL: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE MMM d, h:mm a", Locale.US)
   }
 }

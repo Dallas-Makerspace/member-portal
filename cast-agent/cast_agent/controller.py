@@ -190,6 +190,11 @@ class TargetController:
         if self.connected and self._is_ours():
             self._send({"type": "reload"})
 
+    def send_tools(self, tools: dict) -> None:
+        """Hands a running receiver its committee's tool status, so it updates the card in place."""
+        if self.connected and self._is_ours():
+            self._send({"type": "tools", "tools": tools})
+
     def refresh_token(self) -> None:
         """Hands a running receiver a fresh token (after a revoke, or just before expiry)."""
         if self.connected and self._is_ours():

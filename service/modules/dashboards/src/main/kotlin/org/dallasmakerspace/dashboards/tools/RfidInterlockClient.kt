@@ -1,4 +1,4 @@
-package org.dallasmakerspace.dashboards
+package org.dallasmakerspace.dashboards.tools
 
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -26,7 +26,7 @@ import org.dallasmakerspace.core.AppConfig
 import org.dallasmakerspace.core.DmsHttpEngine
 import org.dallasmakerspace.core.LoggerFactory
 
-class InterlockException(message: String) : Exception(message)
+class RfidInterlockException(message: String) : Exception(message)
 
 /**
  * Read-only client for the tool interlock system's GraphQL API. It signs in with a service account
@@ -34,7 +34,7 @@ class InterlockException(message: String) : Exception(message)
  * Only queries are ever sent.
  */
 @Singleton
-class InterlockClient
+class RfidInterlockClient
 @Inject
 constructor(private val appConfig: AppConfig, loggerFactory: LoggerFactory) {
   private val log = loggerFactory.create(javaClass)
@@ -54,22 +54,26 @@ constructor(private val appConfig: AppConfig, loggerFactory: LoggerFactory) {
   val isConfigured: Boolean
     get() = email.isNotBlank() && password.isNotBlank()
 
+  /** Slug of the one committee whose tools are on this system. */
+  val committeeSlug: String
+    get() = appConfig.getStringProperty("app.interlock.committee", DEFAULT_COMMITTEE).trim()
+
   /** Runs a GraphQL query and returns its `data` object. */
   suspend fun query(query: String): JsonObject {
-    if (!isConfigured) throw InterlockException("The tool system is not configured")
+    if (!isConfigured) throw RfidInterlockException("The tool system is not configured")
     var response = send(query)
     if (response.status == HttpStatusCode.Unauthorized) {
       accessToken = null
       response = send(query)
     }
     if (response.status != HttpStatusCode.OK) {
-      throw InterlockException("The tool system answered ${response.status.value}")
+      throw RfidInterlockException("The tool system answered ${response.status.value}")
     }
     val root = json.parseToJsonElement(response.bodyAsText()).jsonObject
     root["errors"]?.jsonArray?.firstOrNull()?.let {
-      throw InterlockException("The tool system rejected the query")
+      throw RfidInterlockException("The tool system rejected the query")
     }
-    return root["data"]?.jsonObject ?: throw InterlockException("The tool system sent no data")
+    return root["data"]?.jsonObject ?: throw RfidInterlockException("The tool system sent no data")
   }
 
   private suspend fun send(query: String): HttpResponse {
@@ -102,11 +106,11 @@ constructor(private val appConfig: AppConfig, loggerFactory: LoggerFactory) {
             }
         if (response.status != HttpStatusCode.OK) {
           log.warn("Tool system sign-in was refused (${response.status.value})")
-          throw InterlockException("The tool system refused the sign-in")
+          throw RfidInterlockException("The tool system refused the sign-in")
         }
         val token =
             response.setCookie().firstOrNull { it.name == COOKIE }?.value
-                ?: throw InterlockException("The tool system sent no session")
+                ?: throw RfidInterlockException("The tool system sent no session")
         accessToken = token
         token
       }
@@ -122,6 +126,7 @@ constructor(private val appConfig: AppConfig, loggerFactory: LoggerFactory) {
 
   private companion object {
     const val DEFAULT_URL = "https://dashboard.rfidinterlock.com"
+    const val DEFAULT_COMMITTEE = "woodshop"
     const val COOKIE = "accessToken"
   }
 }

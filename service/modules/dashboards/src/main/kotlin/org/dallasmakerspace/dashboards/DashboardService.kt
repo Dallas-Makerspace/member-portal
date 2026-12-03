@@ -5,6 +5,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import org.dallasmakerspace.dashboards.db.CastTargetRow
 import org.dallasmakerspace.dashboards.db.DashboardRepository
+import org.dallasmakerspace.dashboards.tools.ToolStatusHub
 import org.dallasmakerspace.models.Committee
 
 /**
@@ -23,7 +24,7 @@ constructor(
     private val events: DashboardEvents,
     private val images: DashboardImageService,
     private val members: DashboardMembers,
-    private val interlock: InterlockService,
+    private val tools: ToolStatusHub,
 ) {
   private val verifiedTargets = TtlCache<Int, CastTargetRow?>(TARGET_TTL)
 
@@ -42,6 +43,7 @@ constructor(
     DashboardValidator.validateDocument(committee, document)
     repository.replacePages(committee.id, document.pages, actor)
     events.reload(committee.id)
+    tools.refresh()
   }
 
   /** Stores a picture for a text card and returns the file name to put in the widget. */
@@ -113,7 +115,10 @@ constructor(
     if (repository.targets(committee.id).size >= MAX_TARGETS_PER_COMMITTEE) {
       throw DashboardException("At most $MAX_TARGETS_PER_COMMITTEE TVs per committee")
     }
-    return repository.addTarget(committee.id, dto).also { events.targetsChanged(committee.id) }
+    return repository.addTarget(committee.id, dto).also {
+      events.targetsChanged(committee.id)
+      tools.refresh()
+    }
   }
 
   suspend fun updateTarget(actor: String, committeeId: Int, id: Int, dto: CastTargetDto) {
@@ -122,6 +127,7 @@ constructor(
     if (!repository.updateTarget(committee.id, id, dto)) throw notFound("TV")
     verifiedTargets.clear()
     events.targetsChanged(committee.id)
+    tools.refresh()
   }
 
   suspend fun deleteTarget(actor: String, committeeId: Int, id: Int) {
@@ -129,6 +135,7 @@ constructor(
     if (!repository.deleteTarget(committee.id, id)) throw notFound("TV")
     verifiedTargets.clear()
     events.targetsChanged(committee.id)
+    tools.refresh()
   }
 
   /** Cuts off the TV's current tokens; the agent is told to hand it a fresh one. */
@@ -137,6 +144,7 @@ constructor(
     if (!repository.revokeTarget(committee.id, id)) throw notFound("TV")
     verifiedTargets.clear()
     events.targetsChanged(committee.id)
+    tools.refresh()
   }
 
   // ---- TVs / Displays page ----
@@ -264,11 +272,13 @@ constructor(
     if (!repository.moveTarget(targetId, host)) throw notFound("TV")
     verifiedTargets.clear()
     events.targetsChanged(row.committeeId)
+    tools.refresh()
   }
 
   suspend fun reportStatus(targetId: Int, report: TargetStatusReport) {
     val status = if (report.connected) report.app ?: "idle" else "offline"
     repository.reportStatus(targetId, status, DashboardTime.nowUtc())
+    tools.refresh()
   }
 
   // ---- TV ----
@@ -289,7 +299,7 @@ constructor(
     val listed = widgets.filter { it.type == WidgetType.MEMBER_LIST }.flatMap { it.config.members }.toSet()
     val operators =
         if (widgets.any { it.type == WidgetType.TOOL_STATUS && it.config.toolMode == ToolMode.IN_USE }) {
-          interlock.operatorUsernames()
+          tools.snapshot(committee).operatorUsernames()
         } else {
           emptySet()
         }

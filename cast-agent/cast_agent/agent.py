@@ -120,6 +120,14 @@ class Agent:
             for controller in self._controllers.values():
                 if committee is None or controller.target.committee_id == committee:
                     controller.reload()
+        elif kind == "tools":
+            committee = event.get("committeeId")
+            tools = event.get("tools")
+            if committee is None or not isinstance(tools, dict):
+                return
+            for controller in self._controllers.values():
+                if controller.target.committee_id == committee:
+                    controller.send_tools(tools)
         elif kind == "targets-changed":
             self.reconcile()
 

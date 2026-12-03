@@ -21,6 +21,7 @@ import org.dallasmakerspace.calendar.CalendarService
 import org.dallasmakerspace.committees.CommitteeMessageService
 import org.dallasmakerspace.dashboards.DashboardEvents
 import org.dallasmakerspace.dashboards.DashboardService
+import org.dallasmakerspace.dashboards.di.DashboardsModule
 import org.dallasmakerspace.config.ConfigOverrideService
 import org.dallasmakerspace.config.FeatureFlagService
 import org.dallasmakerspace.config.di.ConfigModule
@@ -92,6 +93,7 @@ import org.dallasmakerspace.workflows.groups.references.GroupReferenceChecker
             DoorControllerModule::class,
             MasterDbModule::class,
             MembersModule::class,
+            DashboardsModule::class,
             DataVizModule::class,
             ShortLinksModule::class,
             SmartwaiverModule::class,

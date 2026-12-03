@@ -6,7 +6,7 @@
  * mode "preview": the committee editor's preview; authenticated by the signed-in session.
  *
  * Nothing polls: the page reloads on a "reload" message and on one deadline timer set from the
- * payload's nextChangeAtMs. Plain ES5-style code, since Chromecast browsers can be old.
+ * payload's nextChangeAtMs; a "tools" message redraws only the tool status cards. Plain ES5-style code, since Chromecast browsers can be old.
  */
 (function () {
   'use strict';
@@ -373,6 +373,36 @@
     box.appendChild(view);
   }
 
+  // The committee's tools changed (pushed by the cast agent): every tool card gets them, and only the
+  // ones on screen are redrawn, so the page keeps its place and its clock.
+  function applyTools(snapshot) {
+    if (draft || !snapshot) { return; }
+    var all = snapshot.tools || [];
+    pages.forEach(function (page) {
+      (page.widgets || []).forEach(function (widget) {
+        if (widget.type !== 'TOOL_STATUS') { return; }
+        var maintenance = widget.toolMode === 'MAINTENANCE';
+        widget.toolsAvailable = snapshot.available !== false;
+        widget.tools = all
+          .filter(function (tool) { return maintenance ? tool.underMaintenance : tool.inUse; })
+          .map(function (tool) {
+            return maintenance ? { name: tool.name } : { name: tool.name, operator: tool.operator, operatorName: tool.operatorName };
+          });
+      });
+    });
+    var page = pages[pageIndex];
+    if (!page) { return; }
+    var stage = byId('tv-stage');
+    (page.widgets || []).forEach(function (widget, index) {
+      var old = stage.children[index];
+      if (widget.type !== 'TOOL_STATUS' || !old) { return; }
+      var box = renderWidget(widget);
+      stage.replaceChild(box, old);
+      Array.prototype.forEach.call(box.querySelectorAll('.tv-members'), scrollMembers);
+    });
+    renderUpdated(Date.now());
+  }
+
   function toolRow(row, maintenance) {
     var who = row.operator;
     var label = who ? (who.displayName || who.username) : (row.operatorName || '');
@@ -503,6 +533,7 @@
         if (typeof message === 'string') { try { message = JSON.parse(message); } catch (e) { return; } }
         if (message.type === 'token' && message.token) { token = message.token; load(); }
         else if (message.type === 'reload') { load(); }
+        else if (message.type === 'tools') { applyTools(message.tools); }
       });
       var options = new cast.framework.CastReceiverOptions();
       options.disableIdleTimeout = true;

@@ -16,13 +16,20 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.dallasmakerspace.dashboards.tools.ToolSnapshot
 
 /** Tells the cast agent what changed; it never has to poll for edits. */
 @Serializable
-data class DashboardEvent(val type: String, val committeeId: Int? = null) {
+data class DashboardEvent(
+    val type: String,
+    val committeeId: Int? = null,
+    /** TOOLS: the committee's tools now. */
+    val tools: ToolSnapshot? = null,
+) {
   companion object {
     const val RELOAD = "reload"
     const val TARGETS_CHANGED = "targets-changed"
+    const val TOOLS = "tools"
   }
 }
 
@@ -42,6 +49,10 @@ class DashboardEvents @Inject constructor() {
 
   fun targetsChanged(committeeId: Int) {
     shared.tryEmit(DashboardEvent(DashboardEvent.TARGETS_CHANGED, committeeId))
+  }
+
+  fun tools(committeeId: Int, tools: ToolSnapshot) {
+    shared.tryEmit(DashboardEvent(DashboardEvent.TOOLS, committeeId, tools))
   }
 
   /**

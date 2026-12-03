@@ -10,7 +10,7 @@ Woodshop only.
 Chair/admin ──editor (UI)──▶ UI ──API key──▶ service  :service:dashboards ──▶ MariaDB / AD / calendar / S3
                                                ▲  events (SSE) + token mint   (API client "cast-agent")
 cast-agent (docker-h0) ──CASTV2 :8009──▶ TV ──loads──▶ https://<portal>/tv/receiver
-                  └── Cast message {token | reload} ──▶ receiver page
+                  └── Cast message {token | reload | tools} ──▶ receiver page
 receiver ── Bearer token ──▶ UI /tv/api/* ──API key + X-Dashboard-Token──▶ service
 ```
 
@@ -40,14 +40,21 @@ channel (never in a URL):
   token from `/tv/api/avatars/{username}`, and only for someone on that committee's lists. A list too long for the
   card scrolls without end (repeated once, wraps at the bottom).
 - Group-count widgets count enabled accounts only.
-- **Tool status** card lists the tools in use right now (with who is using each) or those under maintenance. It
-  reads the tool interlock system (RFID Interlock) through its GraphQL API, signing in with a service account
-  (`INTERLOCK_BASE_URL` / `INTERLOCK_EMAIL` / `INTERLOCK_PASSWORD`; empty = the card says tool status is
-  unavailable). Only queries are sent. The operator is matched to a member by RFID badge number (operator names
-  repeat and have no email): the tool's newest in-activity gives the operator id, the operator record gives the
-  badge, and AD's `employeeID` gives the username (tried as given and without the interlock's zero padding).
-  Tool lists are cached 30 s and badge matches 1 h. There is no push source, so a page with this card asks the
-  service again about once a minute; that is the one place the TV refreshes on a timer.
+- **Tool status** card lists the tools in use right now (with who is using each) or those under maintenance.
+  Where the tools come from is a `ToolStatusSource` (`dashboards/tools/`), bound in `DashboardsModule`; a
+  committee with no source gets "tool status isn't available". Today there is one source:
+  - **RFID Interlock** (Woodshop only; `INTERLOCK_COMMITTEE`, default `woodshop`): its GraphQL API, signed in
+    with a service account (`INTERLOCK_BASE_URL` / `INTERLOCK_EMAIL` / `INTERLOCK_PASSWORD`; empty = no source).
+    Only queries are sent. The operator is matched to a member by RFID badge number (operator names repeat and
+    have no email): the tool's newest in-activity gives the operator id, the operator record gives the badge,
+    and AD's `employeeID` gives the username (tried as given and without the interlock's zero padding). The
+    system can't push (no subscriptions or webhooks), so the source checks it every 30 s, but only while it is
+    being watched. Badge matches are cached 1 h.
+  - Other committees will use the DMS Interlock; not wired up yet.
+- **Tool status is pushed.** `ToolStatusHub` watches a committee only while the cast agent is connected and one of
+  its TVs reports showing the dashboard with a tool status card (worked out again when a TV's status, the pages
+  or the TVs change). Each change goes out as a `tools` event with the committee's tools; the agent forwards it
+  as a `tools` Cast message, and the receiver redraws only the tool cards (no reload, the page keeps its clock).
 
 ## Nothing polls
 
@@ -55,6 +62,8 @@ channel (never in a URL):
   affected TVs.
 - The receiver reloads on `reload` and on one deadline timer from the payload's `nextChangeAtMs` (an
   announcement starting/ending, a class starting, the 30-minute group-count cache). Failures retry with backoff.
+- Tool changes arrive as `tools` messages (above); the only timer behind them is the RFID Interlock check, which
+  runs only while a TV is showing that committee's tool card.
 - The agent reacts to status pushes from the TVs; its timers are deadlines it can name (reclaim wait, display
   hours, token refresh).
 
